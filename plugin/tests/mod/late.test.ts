@@ -1,6 +1,6 @@
 /** Late-failure helpers with canned git output (the real-repo fixture is tests/late.spec.ts), and the decider health check with a fake fetch. */
 import { expect, test } from "claude-code/testing";
-import { checkHealth, healthLine, resetHealth } from "../../src/mod/health.ts";
+import { checkHealth, forgetRejectedUnless, healthLine, noteRejected, resetHealth, setKeyProblem } from "../../src/mod/health.ts";
 import { applyLateFile, parseLateFile } from "../../src/mod/late-file.ts";
 import { flagLate, mergeLate, parseLog, repoOf } from "../../src/mod/late.ts";
 import type { RunGit } from "../../src/mod/late.ts";
@@ -70,6 +70,23 @@ test("decider health: one warning when it goes down, a line on the card, recheck
   resetHealth();
 });
 
+test("a key problem replaces the decider line until it is cleared or reset", () => {
+  resetHealth();
+  setKeyProblem("X");
+  expect(healthLine()).toBe("Decider not asked: X");
+  resetHealth();
+  expect(healthLine()).toBe("");
+});
+
+test("an offline hosted decider gets a line and a toast without the local start hint", async () => {
+  resetHealth();
+  const toast = await checkHealth("https://api.typesafe.ai/", 1000, async () => false);
+  expect(toast).toBe("Decider offline at https://api.typesafe.ai: decisions are skipped.");
+  expect(healthLine()).toBe("Offline at https://api.typesafe.ai: decisions are skipped.");
+  expect(toast + healthLine()).not.toContain("launchctl");
+  resetHealth();
+});
+
 test("the late-fail merge copies only its fields onto the fresh run, keeping a verdict that landed during the git call", async () => {
   const before = [run({ agent_id: "x", repo: "/r", files: ["a.ts"] })];
   let fresh: Run[] = before;
@@ -100,4 +117,18 @@ test("the late-failure flags file is applied by agent id and merged under mergeL
   expect(out.map((r) => r.late_fail)).toEqual([true, undefined]);
   expect(out[0].late_fail_commit).toBe("abc");
   expect(parseLateFile("not json")).toEqual({});
+});
+
+test("decider health: a refused key stays refused for its URL, and a different URL clears it", () => {
+  resetHealth();
+  noteRejected(401, "https://api.typesafe.ai/");
+  expect(healthLine()).toBe("Decider not asked: the endpoint refused the key (HTTP 401)");
+  setKeyProblem("");
+  forgetRejectedUnless("https://api.typesafe.ai");
+  expect(healthLine()).toBe("Decider not asked: the endpoint refused the key (HTTP 401)");
+  forgetRejectedUnless("http://127.0.0.1:8790");
+  expect(healthLine()).toBe("");
+  noteRejected(403, "https://api.typesafe.ai");
+  resetHealth();
+  expect(healthLine()).toBe("");
 });

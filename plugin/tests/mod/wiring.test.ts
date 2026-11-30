@@ -289,6 +289,45 @@ test("a slow decider health check does not hold up a spawn, and a decider known 
   resetHealth();
 });
 
+/** Hosts a Jev decider whose environment holds `key` (undefined: no key) and records what it is asked. */
+async function jevSpawn(ctx: any, on: any, key: string | undefined): Promise<Record<string, any>> {
+  resetHealth();
+  const seen: Record<string, any> = { asks: [] };
+  const decider = { mode: "decide", url: "https://api.typesafe.ai", model: "", explore_rate: 0 };
+  host(on, seen, [], { ...SETTINGS, decider });
+  on("env.get", async (_$: any, e: any) => ({ value: e.name === "TYPESAFE_API_KEY" ? key : undefined }));
+  on("clock.after", async () => ({ value: undefined }));
+  on("ui.toast", async () => ({ value: undefined }));
+  on("http.fetch", async (_$: any, e: any) => {
+    if (String(e.url).endsWith("/health")) return { value: { ok: true, status: 200, headers: {}, text: "" } };
+    seen.asks.push(e);
+    const answer = { answers: { model: { choice: "sonnet", confidence: 0.9, probabilities: { haiku: 0.1, sonnet: 0.9 } } } };
+    return { value: { ok: true, status: 200, headers: {}, text: JSON.stringify(answer) } };
+  });
+  const prompt = { prompt: "Fix the parser.", description: "fix", subagentType: "general-purpose", parentModel: "opus", background: false, fork: false };
+  await ctx.agent.spawn(prompt);
+  await new Promise((resolve) => setTimeout(resolve, 20)); // the launch's own background health check and key read finish
+  resetHealth();
+  return seen;
+}
+
+test("a Jev decider without TYPESAFE_API_KEY is not asked", async (ctx: any, on: any) => {
+  const seen = await jevSpawn(ctx, on, undefined);
+  expect(seen.asks.length).toBe(0);
+  expect(seen.spawn.model).toBe("haiku");
+  resetHealth();
+});
+
+test("a Jev decider with TYPESAFE_API_KEY is asked with the bearer key and the default model", async (ctx: any, on: any) => {
+  const seen = await jevSpawn(ctx, on, "jev-test-key");
+  expect(seen.asks.length).toBe(1);
+  const ask = seen.asks[0];
+  expect(ask.url).toBe("https://api.typesafe.ai/v1/systemone");
+  expect(ask.init.headers.Authorization).toBe("Bearer jev-test-key");
+  expect(JSON.parse(ask.init.body).model).toBe("jev-latest");
+  resetHealth();
+});
+
 /** The lead note's opening line, as the spawn prompt carries it when it has one. */
 const LEAD = "# HaiKrew: you lead a Haiku crew";
 const IMPLEMENT = "HAIKREW job=implement lang=ts name=Ada\nedit it";
