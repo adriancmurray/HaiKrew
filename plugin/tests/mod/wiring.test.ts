@@ -195,6 +195,11 @@ test("a stop after an edit under hooks/ tells the main conversation to review at
   expect(stored.review_packets["Isaac Newline"]).toContain("hooks/register.ts");
 });
 
+/** The last segment of a path, under either separator, so a fixture key matches the path however the host spells it. */
+function fileName(path: string): string {
+  return String(path).split(/[\\/]/).pop() ?? "";
+}
+
 /** A subagent transcript: its prompt as the first user line, then one final assistant text. */
 function transcriptOf(prompt: string, text: string): string {
   return [
@@ -215,15 +220,15 @@ test("a checker's VERDICT line settles the run it names, and a job=check run get
   on("tool.call", async () => ({ result: "ok" }));
   const stored: Record<string, any> = { settings: SETTINGS };
   const transcripts: Record<string, string> = {
-    "/coder.jsonl": transcriptOf("HAIKREW job=implement lang=ts name=Isaac_Newline\nedit it", "Done."),
-    "/checker.jsonl": transcriptOf("HAIKREW job=check name=Karl_Checker\ncheck it",
+    "coder.jsonl": transcriptOf("HAIKREW job=implement lang=ts name=Isaac_Newline\nedit it", "Done."),
+    "checker.jsonl": transcriptOf("HAIKREW job=check name=Karl_Checker\ncheck it",
       "SPEC   1/1 met — missing: none\nTESTS  verify: PASS (5 passed)\nBROKE  none\nRISK   none\nVERDICT: PASS for Isaac Newline"),
-    "/checker2.jsonl": transcriptOf("HAIKREW job=check name=Karl_Checker\ncheck again", "Stopped early: no verdict."),
+    "checker2.jsonl": transcriptOf("HAIKREW job=check name=Karl_Checker\ncheck again", "Stopped early: no verdict."),
   };
   const appended: any[] = [];
   on("store.get", async (_$: any, e: any) => ({ value: stored[e.key] }));
   on("store.set", async (_$: any, e: any) => { stored[e.key] = e.value; return { value: undefined }; });
-  on("fs.read", async (_$: any, e: any) => ({ value: transcripts[e.path] }));
+  on("fs.read", async (_$: any, e: any) => ({ value: transcripts[fileName(e.path)] }));
   on("ui.invalidate", async () => ({ value: undefined }));
   on("session.append", async (_$: any, e: any, next: any) => { appended.push(e); return next(e); });
   const coder = await ctx.agent.spawn({
@@ -384,13 +389,13 @@ test("a stopped job=check run with BROKE defects sets checker_defects on the che
   on("tool.call", async () => ({ result: "ok" }));
   const stored: Record<string, any> = { settings: SETTINGS };
   const transcripts: Record<string, string> = {
-    "/coder.jsonl": transcriptOf("HAIKREW job=implement lang=ts name=Isaac_Newline\nedit it", "Done."),
-    "/checker.jsonl": transcriptOf("HAIKREW job=check name=Karl_Checker\ncheck it",
+    "coder.jsonl": transcriptOf("HAIKREW job=implement lang=ts name=Isaac_Newline\nedit it", "Done."),
+    "checker.jsonl": transcriptOf("HAIKREW job=check name=Karl_Checker\ncheck it",
       "SPEC   1/1 met — missing: none\nTESTS  verify: PASS (5 passed)\nBROKE  empty → ok; 10k items → stack overflow; unicode → garbled\nRISK   none\nVERDICT: FAIL for Isaac Newline"),
   };
   on("store.get", async (_$: any, e: any) => ({ value: stored[e.key] }));
   on("store.set", async (_$: any, e: any) => { stored[e.key] = e.value; return { value: undefined }; });
-  on("fs.read", async (_$: any, e: any) => ({ value: transcripts[e.path] }));
+  on("fs.read", async (_$: any, e: any) => ({ value: transcripts[fileName(e.path)] }));
   on("ui.invalidate", async () => ({ value: undefined }));
   on("session.append", async (_$: any, e: any, next: any) => next(e));
   const coder = await ctx.agent.spawn({

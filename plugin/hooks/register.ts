@@ -36,6 +36,7 @@ import { checkHealth, healthLine } from "../src/mod/health.ts";
 import { flagLate, mergeLate, repoOf } from "../src/mod/late.ts";
 import type { LateFields, RunGit } from "../src/mod/late.ts";
 import { applyLateFile, parseLateFile, setLateOff } from "../src/mod/late-file.ts";
+import { homeOf } from "../src/mod/home.ts";
 import { ENV_FILE_NAME, SQUEEZE_PAUSED_TEXT, nodeReady, parseEnv, showOnce } from "../src/mod/node-env.ts";
 import { dagrIo, registerAgentTools } from "../src/mod/agents.ts";
 import { dagrActive, dagrActivity, dagrCheckerVerdict, dagrSpawn, dagrStop } from "../src/mod/dagr-run.ts";
@@ -368,7 +369,7 @@ async function lateFailures($: Api, cfg: Settings): Promise<void> {
     if (!found.changed) return;
     flagged = found.runs;
   } else {
-    const home = await $.env.get("HOME");
+    const home = await homeFolder($);
     const text = home ? await readFile($, `${home}/.claude/plugins/store/haikrew-late.json`) : null;
     setLateOff(text === null);
     if (text === null) return;
@@ -429,13 +430,27 @@ async function readFile($: Api, path: string): Promise<string | null> {
   }
 }
 
+/** The user's home folder (see home.ts), or null when the environment names none or cannot be read. */
+async function homeFolder($: Api): Promise<string | null> {
+  try {
+    return homeOf({
+      HOME: await $.env.get("HOME"),
+      USERPROFILE: await $.env.get("USERPROFILE"),
+      HOMEDRIVE: await $.env.get("HOMEDRIVE"),
+      HOMEPATH: await $.env.get("HOMEPATH"),
+    });
+  } catch {
+    return null;
+  }
+}
+
 /** Whether the session's Node can run the CLI (see node-env.ts), from the env file the SessionStart hook writes. */
 async function nodeReadyNow($: Api): Promise<boolean> {
   const now = Date.now();
   if (nodeCheck && now - nodeCheck.at < NODE_RECHECK_MS) return nodeCheck.ready;
   let ready = false;
   try {
-    const home = await $.env.get("HOME");
+    const home = await homeFolder($);
     const text = home ? await readFile($, `${home}/.claude/plugins/store/${ENV_FILE_NAME}`) : null;
     ready = nodeReady(parseEnv(text), now);
   } catch {

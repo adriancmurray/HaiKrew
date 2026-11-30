@@ -24,7 +24,7 @@ In a terminal, the same two steps as commands:
 /plugin install haikrew@haikrew
 ```
 
-Node 22.18 or later (nodejs.org; on Windows the LTS installer) is needed for squeeze and the CLI. Without it HaiKrew still runs; squeeze stays paused and says so. Windows works without Git Bash.
+Node 22.18 or later (nodejs.org; on Windows the LTS installer) is needed for squeeze and the CLI. Without Node, the startup hook reports an error at each session start and squeeze stays paused (it says so); everything else still runs. Windows works without Git Bash.
 
 ## Install
 
