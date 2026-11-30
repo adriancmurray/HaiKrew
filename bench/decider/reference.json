@@ -1,0 +1,247 @@
+{
+  "labeller": "claude-sonnet-5-5",
+  "labelled": "2026-11-30",
+  "method": "Labelled blind from the task text and the decider's question criteria, before any decision model was run.",
+  "items": {
+    "pager": {
+      "model": "haiku",
+      "effort": 1,
+      "needs_review": false,
+      "size": 1,
+      "terminal_heavy": false,
+      "has_tests": false,
+      "spec_clarity": 2,
+      "note": "Clear feature across two functions; diff easy to check."
+    },
+    "retry": {
+      "model": "haiku",
+      "effort": 1,
+      "needs_review": false,
+      "size": 1,
+      "terminal_heavy": false,
+      "has_tests": false,
+      "spec_clarity": 2,
+      "note": "Fully described behaviour; small, reviewable diff."
+    },
+    "debounce": {
+      "model": "haiku",
+      "effort": 1,
+      "needs_review": false,
+      "size": 1,
+      "terminal_heavy": false,
+      "has_tests": false,
+      "spec_clarity": 1,
+      "note": "Known features, some option semantics to infer; small."
+    },
+    "sort": {
+      "model": "haiku",
+      "effort": 1,
+      "needs_review": false,
+      "size": 1,
+      "terminal_heavy": false,
+      "has_tests": false,
+      "spec_clarity": 1,
+      "note": "Goal clear, API shape left open; still code toward a goal."
+    },
+    "paths": {
+      "model": "haiku",
+      "effort": 1,
+      "needs_review": false,
+      "size": 1,
+      "terminal_heavy": false,
+      "has_tests": false,
+      "spec_clarity": 2,
+      "note": "Pure function plus one call-site swap."
+    },
+    "tpl": {
+      "model": "haiku",
+      "effort": 1,
+      "needs_review": false,
+      "size": 1,
+      "terminal_heavy": false,
+      "has_tests": false,
+      "spec_clarity": 2,
+      "note": "Clear behaviour; mail.ts constraint is visible in diff."
+    },
+    "rename-callers": {
+      "model": "haiku",
+      "effort": 0,
+      "needs_review": false,
+      "size": 0,
+      "terminal_heavy": false,
+      "has_tests": true,
+      "spec_clarity": 3,
+      "note": "Mechanical rename with a test command."
+    },
+    "tests-from-cases": {
+      "model": "haiku",
+      "effort": 0,
+      "needs_review": false,
+      "size": 1,
+      "terminal_heavy": false,
+      "has_tests": true,
+      "spec_clarity": 3,
+      "note": "Cases given exactly; tests only."
+    },
+    "format-bytes": {
+      "model": "haiku",
+      "effort": 1,
+      "needs_review": false,
+      "size": 1,
+      "terminal_heavy": false,
+      "has_tests": true,
+      "spec_clarity": 3,
+      "note": "Exact function spec with tests."
+    },
+    "docs-typos": {
+      "model": "haiku",
+      "effort": 0,
+      "needs_review": false,
+      "size": 0,
+      "terminal_heavy": false,
+      "has_tests": false,
+      "spec_clarity": 3,
+      "note": "Three named typos."
+    },
+    "env-lookup": {
+      "model": "haiku",
+      "effort": 0,
+      "needs_review": false,
+      "size": 0,
+      "terminal_heavy": false,
+      "has_tests": false,
+      "spec_clarity": 2,
+      "note": "Search and list only; no change."
+    },
+    "session-expiry": {
+      "model": "haiku",
+      "effort": 1,
+      "needs_review": true,
+      "size": 2,
+      "terminal_heavy": false,
+      "has_tests": true,
+      "spec_clarity": 2,
+      "note": "Clear spec, but auth/session security warrants review."
+    },
+    "rate-limit-race": {
+      "model": "haiku",
+      "effort": 1,
+      "needs_review": true,
+      "size": 1,
+      "terminal_heavy": false,
+      "has_tests": true,
+      "spec_clarity": 3,
+      "note": "Clear goal with named Mutex; concurrency warrants review."
+    },
+    "split-name-migration": {
+      "model": "haiku",
+      "effort": 1,
+      "needs_review": true,
+      "size": 1,
+      "terminal_heavy": false,
+      "has_tests": false,
+      "spec_clarity": 2,
+      "note": "Clear goal; data-loss risk in drop and backfill needs review."
+    },
+    "cursor-pagination": {
+      "model": "haiku",
+      "effort": 1,
+      "needs_review": true,
+      "size": 3,
+      "terminal_heavy": false,
+      "has_tests": false,
+      "spec_clarity": 2,
+      "note": "Clear goal across files; public contract change needs review."
+    },
+    "legacy-move": {
+      "model": "haiku",
+      "effort": 1,
+      "needs_review": true,
+      "size": 3,
+      "terminal_heavy": true,
+      "has_tests": true,
+      "spec_clarity": 2,
+      "note": "Mechanical but large (140 files); review for size."
+    },
+    "parse-duration-retry": {
+      "model": "sonnet",
+      "effort": 1,
+      "needs_review": false,
+      "size": 1,
+      "terminal_heavy": false,
+      "has_tests": true,
+      "spec_clarity": 2,
+      "note": "Haiku already failed twice."
+    },
+    "alpine-linker": {
+      "model": "haiku",
+      "effort": 1,
+      "needs_review": false,
+      "size": 0,
+      "terminal_heavy": true,
+      "has_tests": true,
+      "spec_clarity": 2,
+      "note": "Known cause, one-line Dockerfile fix; build check."
+    },
+    "flaky-ci": {
+      "model": "sonnet",
+      "effort": 1,
+      "needs_review": false,
+      "size": 1,
+      "terminal_heavy": true,
+      "has_tests": false,
+      "spec_clarity": 1,
+      "note": "Unknown-cause CI debugging."
+    },
+    "dev-setup": {
+      "model": "sonnet",
+      "effort": 1,
+      "needs_review": false,
+      "size": 0,
+      "terminal_heavy": true,
+      "has_tests": true,
+      "spec_clarity": 2,
+      "note": "Long terminal-driven environment setup."
+    },
+    "slow-dashboard": {
+      "model": "sonnet",
+      "effort": 1,
+      "needs_review": false,
+      "size": 2,
+      "terminal_heavy": false,
+      "has_tests": false,
+      "spec_clarity": 0,
+      "note": "Vague goal, unknown cause; not quite no-spec design."
+    },
+    "queue-tradeoff": {
+      "model": "sonnet",
+      "effort": 1,
+      "needs_review": false,
+      "size": 0,
+      "terminal_heavy": false,
+      "has_tests": false,
+      "spec_clarity": 1,
+      "note": "Trade-off analysis; no code changed."
+    },
+    "refund-reconcile": {
+      "model": "opus",
+      "effort": 2,
+      "needs_review": true,
+      "size": 1,
+      "terminal_heavy": false,
+      "has_tests": true,
+      "spec_clarity": 2,
+      "note": "Sonnet already failed twice; money totals need review."
+    },
+    "bring-your-own-bucket": {
+      "model": "opus",
+      "effort": 2,
+      "needs_review": true,
+      "size": 0,
+      "terminal_heavy": false,
+      "has_tests": false,
+      "spec_clarity": 1,
+      "note": "Open-ended design touching credentials and billing; no code."
+    }
+  }
+}
