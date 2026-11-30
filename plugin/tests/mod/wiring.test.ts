@@ -195,6 +195,11 @@ test("a stop after an edit under hooks/ tells the main conversation to review at
   expect(stored.review_packets["Isaac Newline"]).toContain("hooks/register.ts");
 });
 
+/** The last segment of a path, under either separator, so a fixture key matches the path however the host spells it. */
+function fileName(path: string): string {
+  return String(path).split(/[\\/]/).pop() ?? "";
+}
+
 /** A subagent transcript: its prompt as the first user line, then one final assistant text. */
 function transcriptOf(prompt: string, text: string): string {
   return [
@@ -215,15 +220,15 @@ test("a checker's VERDICT line settles the run it names, and a job=check run get
   on("tool.call", async () => ({ result: "ok" }));
   const stored: Record<string, any> = { settings: SETTINGS };
   const transcripts: Record<string, string> = {
-    "/coder.jsonl": transcriptOf("HAIKREW job=implement lang=ts name=Isaac_Newline\nedit it", "Done."),
-    "/checker.jsonl": transcriptOf("HAIKREW job=check name=Karl_Checker\ncheck it",
+    "coder.jsonl": transcriptOf("HAIKREW job=implement lang=ts name=Isaac_Newline\nedit it", "Done."),
+    "checker.jsonl": transcriptOf("HAIKREW job=check name=Karl_Checker\ncheck it",
       "SPEC   1/1 met — missing: none\nTESTS  verify: PASS (5 passed)\nBROKE  none\nRISK   none\nVERDICT: PASS for Isaac Newline"),
-    "/checker2.jsonl": transcriptOf("HAIKREW job=check name=Karl_Checker\ncheck again", "Stopped early: no verdict."),
+    "checker2.jsonl": transcriptOf("HAIKREW job=check name=Karl_Checker\ncheck again", "Stopped early: no verdict."),
   };
   const appended: any[] = [];
   on("store.get", async (_$: any, e: any) => ({ value: stored[e.key] }));
   on("store.set", async (_$: any, e: any) => { stored[e.key] = e.value; return { value: undefined }; });
-  on("fs.read", async (_$: any, e: any) => ({ value: transcripts[e.path] }));
+  on("fs.read", async (_$: any, e: any) => ({ value: transcripts[fileName(e.path)] }));
   on("ui.invalidate", async () => ({ value: undefined }));
   on("session.append", async (_$: any, e: any, next: any) => { appended.push(e); return next(e); });
   const coder = await ctx.agent.spawn({
@@ -384,13 +389,13 @@ test("a stopped job=check run with BROKE defects sets checker_defects on the che
   on("tool.call", async () => ({ result: "ok" }));
   const stored: Record<string, any> = { settings: SETTINGS };
   const transcripts: Record<string, string> = {
-    "/coder.jsonl": transcriptOf("HAIKREW job=implement lang=ts name=Isaac_Newline\nedit it", "Done."),
-    "/checker.jsonl": transcriptOf("HAIKREW job=check name=Karl_Checker\ncheck it",
+    "coder.jsonl": transcriptOf("HAIKREW job=implement lang=ts name=Isaac_Newline\nedit it", "Done."),
+    "checker.jsonl": transcriptOf("HAIKREW job=check name=Karl_Checker\ncheck it",
       "SPEC   1/1 met — missing: none\nTESTS  verify: PASS (5 passed)\nBROKE  empty → ok; 10k items → stack overflow; unicode → garbled\nRISK   none\nVERDICT: FAIL for Isaac Newline"),
   };
   on("store.get", async (_$: any, e: any) => ({ value: stored[e.key] }));
   on("store.set", async (_$: any, e: any) => { stored[e.key] = e.value; return { value: undefined }; });
-  on("fs.read", async (_$: any, e: any) => ({ value: transcripts[e.path] }));
+  on("fs.read", async (_$: any, e: any) => ({ value: transcripts[fileName(e.path)] }));
   on("ui.invalidate", async () => ({ value: undefined }));
   on("session.append", async (_$: any, e: any, next: any) => next(e));
   const coder = await ctx.agent.spawn({
@@ -439,6 +444,42 @@ test("a resumed agent that stops again is noted only when its touched lines grew
   expect(appended.length).toBe(2);
   expect(stored.review_noted).toEqual({ [coder.agentId]: expect.objectContaining({ paths: 1 }) });
   expect(stored.review_packets["Isaac Newline"]).toContain("hooks/register.ts");
+});
+
+test("an unreadable repeat stop keeps the stored packet, and new edits on an unreadable stop still get one", async (ctx: any, on: any) => {
+  resetCrew();
+  resetEffort();
+  resetSeams();
+  on("session.cwd", async () => ({ value: "/Users/someone/projects/app" }));
+  on("agent.spawn", async (_$: any, e: any) => ({ model: e.model ?? "haiku", agentId: "r2" }));
+  on("classic.SubagentStop", async () => ({ value: null }));
+  on("tool.call", async () => ({ result: "ok" }));
+  const stored: Record<string, any> = { settings: SETTINGS };
+  const appended: any[] = [];
+  let readable = true;
+  on("store.get", async (_$: any, e: any) => ({ value: stored[e.key] }));
+  on("store.set", async (_$: any, e: any) => { stored[e.key] = e.value; return { value: undefined }; });
+  on("fs.read", async () => (readable ? { value: transcriptOf("HAIKREW job=implement lang=ts name=Ada_Lace\nedit it", "Done. 5 passed, 0 failed.") } : { deny: "over 4 MiB" }));
+  on("process.run", async () => ({ deny: "CLI only" }));
+  on("ui.invalidate", async () => ({ value: undefined }));
+  on("session.append", async (_$: any, e: any, next: any) => { appended.push(e); return next(e); });
+  const coder = await ctx.agent.spawn({
+    prompt: "HAIKREW job=implement lang=ts name=Ada_Lace\nedit it", description: "edit", subagentType: "haiku-coder",
+    parentModel: "opus", background: false, fork: false,
+  });
+  const stop = () => ctx.classic.SubagentStop({ agent_id: coder.agentId, agent_type: "haiku-coder", agent_transcript_path: "/t.jsonl" });
+  await ctx.tool.call({ tool: "Edit", agentId: coder.agentId, file_path: "/repo/plugin/hooks/register.ts", new_string: "a\nb" });
+  await stop();
+  const packet = stored.review_packets["Ada Lace"];
+  expect(packet).toContain("Done. 5 passed, 0 failed.");
+  readable = false;
+  await stop();
+  expect(stored.review_packets["Ada Lace"]).toBe(packet);
+  expect(appended.length).toBe(1);
+  await ctx.tool.call({ tool: "Edit", agentId: coder.agentId, file_path: "/repo/plugin/hooks/register.ts", new_string: "c\nd\ne\nf" });
+  await stop();
+  expect(appended.length).toBe(2);
+  expect(stored.review_noted).toEqual({ [coder.agentId]: expect.objectContaining({ paths: 1 }) });
 });
 
 test("a resumed agent that empties a new file, adding no lines, is noted again", async (ctx: any, on: any) => {

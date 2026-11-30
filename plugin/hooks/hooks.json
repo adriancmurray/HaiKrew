@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'node \"${CLAUDE_PLUGIN_ROOT}/scripts/haikrew.mjs\" late-failures >/dev/null 2>&1 &'",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/haikrew.mjs\" session-start",
             "timeout": 5
           }
         ]

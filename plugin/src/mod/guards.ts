@@ -52,17 +52,32 @@ function launcherCommand(root: string): string {
 }
 
 /**
- * Bash: deny a squeeze-pattern command and name `node '<root>/scripts/haikrew.mjs' squeeze --max-lines <n> [--wrap "<prefix>"] -- <command>`.
+ * Whether squeeze may redirect. `ready` is false while the CLI's Node is unknown or too old (see node-env.ts); `pause`
+ * runs for each command that would have been redirected and is passed through instead.
  */
-export function squeeze(cfg: SqueezeSettings, e: Input, root: string, next: Next): unknown {
+export type SqueezeGate = { ready: boolean; pause(): void };
+const OPEN_GATE: SqueezeGate = { ready: true, pause: () => undefined };
+
+/**
+ * Bash: deny a squeeze-pattern command and name `node '<root>/scripts/haikrew.mjs' squeeze --max-lines <n> [--wrap "<prefix>"] -- <command>`.
+ * A command the gate is not ready for runs unchanged.
+ */
+export function squeeze(cfg: SqueezeSettings, e: Input, root: string, next: Next, gate: SqueezeGate = OPEN_GATE): unknown {
   const command = String(e.command || "");
   const core = stripLead(command);
   if (!cfg.enabled || ALREADY.test(core) || !cfg.patterns.some((p) => new RegExp(`^(?:${p})`).test(core))) {
     return next(e);
   }
+  if (!gate.ready) {
+    gate.pause();
+    return next(e);
+  }
   const wrap = cfg.wrap_prefix ? ` --wrap "${cfg.wrap_prefix}"` : "";
+  // A leading `cd x &&` or `A=1` stays in the shell: squeeze spawns its command directly, so neither would work after `--`.
+  const trimmed = command.trimEnd();
+  const lead = trimmed.slice(0, trimmed.length - core.length);
   return {
-    deny: `Run it through squeeze instead: ${launcherCommand(root)} squeeze --max-lines ${cfg.max_lines}${wrap} -- ${command}`,
+    deny: `Run it through squeeze instead: ${lead}${launcherCommand(root)} squeeze --max-lines ${cfg.max_lines}${wrap} -- ${core}`,
   };
 }
 

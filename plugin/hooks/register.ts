@@ -20,7 +20,9 @@ import { noteEffort, stepEffort } from "../src/mod/effort.ts";
 import { noteSeamStart, noteSeamStop } from "../src/mod/seam.ts";
 import { activityOf, agentModel, liveUsage, modelFamily, noteMainChunk, noteMainChange, noteMainStep, noteSpawn, noteStop, noteTokens, noteToolCall, noteToolChange, noteTurnEnd, noteSnapshot, attributedPaths, porcelainPaths, rowFor, specOf, takeSnapshot, touched, touchedBy, unattributedChanges, untrackedName } from "../src/mod/crew.ts";
 import type { RepoSnapshot } from "../src/mod/crew.ts";
-import { addRun, applyOrHold, combineUsage, finalReport, parseCheckerVerdict, parseTranscriptText, readState, runFromStop, summary } from "../src/mod/ledger.ts";
+import { addRun, applyOrHold, combineUsage, parseCheckerVerdict, readState, runFromDigest, runFromStop, summary } from "../src/mod/ledger.ts";
+import { readTranscript } from "../src/mod/transcript.ts";
+import type { TranscriptIo } from "../src/mod/transcript.ts";
 import { buildPacket, reviewNote, testsClaim } from "../src/mod/packet.ts";
 import { applyDefects, countDefects } from "../src/mod/checker.ts";
 import { checkerBucket, sizeOf } from "../src/mod/outcomes.ts";
@@ -34,13 +36,22 @@ import { checkHealth, healthLine } from "../src/mod/health.ts";
 import { flagLate, mergeLate, repoOf } from "../src/mod/late.ts";
 import type { LateFields, RunGit } from "../src/mod/late.ts";
 import { applyLateFile, parseLateFile, setLateOff } from "../src/mod/late-file.ts";
-import { registerAgentTools } from "../src/mod/agents.ts";
+import { homeOf } from "../src/mod/home.ts";
+import { ENV_FILE_NAME, SQUEEZE_PAUSED_TEXT, nodeReady, parseEnv, showOnce } from "../src/mod/node-env.ts";
+import { dagrIo, registerAgentTools } from "../src/mod/agents.ts";
+import { dagrActive, dagrActivity, dagrCheckerVerdict, dagrSpawn, dagrStop } from "../src/mod/dagr-run.ts";
+import { dagrEnsure, dagrWire } from "../src/mod/dagr-wire.ts";
 import { bashPaths, checkWrite, claimBook, claimSpawn, editPaths, logConflicts, stopAgent } from "../src/mod/claims.ts";
 import type { BoardSettings } from "../src/mod/claims.ts";
 import type { Settings } from "../src/schema.ts";
 
 /** Set at the first agent launch: the late-failure check runs once per load (the pane owns the one session.start hook). */
 let startChecked = false;
+/** The squeeze-paused notice, shown once per session. */
+const squeezeNotice = { shown: false };
+/** The Node check behind squeeze, read at most every 10 minutes so Bash calls stay cheap. */
+let nodeCheck: { at: number; ready: boolean } | null = null;
+const NODE_RECHECK_MS = 10 * 60 * 1000;
 
 /** Claude Code calls this once when the mod loads, with the `on` that attaches hooks. */
 export function register(on) {
@@ -77,6 +88,7 @@ export function register(on) {
       noteSpawn(passed, reply, Date.now(), choice.rule);
       $.ui.invalidate("ui.render"); // crew changed: the band and pane redraw
       const id = typeof reply?.agentId === "string" ? reply.agentId : "";
+
       if (id && snap) noteSnapshot(id, snap);
       if (id) {
         claimSpawn(claimBook, cfg.board as unknown as BoardSettings, {
@@ -86,6 +98,11 @@ export function register(on) {
         });
         const effort = effortFor(gateCfg, choice, String(reply.model ?? passed.model ?? ""));
         if (effort) noteEffort(id, effort);
+        dagrEnsure(Boolean(cfg.dagr.enabled), Number(cfg.dagr.debounce_ms), dagrIo($), cwd);
+        dagrWire(Boolean(cfg.dagr.enabled), Number(cfg.dagr.debounce_ms), dagrIo($), (now) => dagrSpawn(id, {
+          name: rowFor(id, now)?.name ?? id, type: String(passed.subagentType ?? ""), description: String(passed.description ?? ""),
+          model: String(reply.model ?? passed.model ?? ""), effort: effort || undefined,
+        }, now));
         if (record) noteDecision(id, record);
         noteSeamStart(id, cwd);
       }
@@ -117,6 +134,7 @@ export function register(on) {
     // A main-loop step: the main agent in the band is busy until this turn completes.
     if (!e.agentId && typeof e.turnId === "string" && noteMainStep(e.turnId)) $.ui.invalidate("ui.render");
     const stepped = stepEffort(e);
+    if (e.agentId) void dagrFrom($, (now) => dagrActivity(String(e.agentId), now, false));
     const stream = next(stepped);
     let chunk = await stream.next();
     try {
@@ -159,6 +177,7 @@ export function register(on) {
   on("tool.call", async ($, e, next) => {
     const now = Date.now();
     const id = typeof e.agentId === "string" ? e.agentId : "";
+    if (id) void dagrFrom($, (at) => dagrActivity(id, at, true));
     const before = id ? rowFor(id, now) : undefined;
     noteToolCall(e, now, false);
     const after = id ? rowFor(id, now) : undefined;
@@ -193,10 +212,14 @@ export function register(on) {
     const command = String(e.command || "");
     const rewritten = rewriteLauncher(command, $.plugin.root);
     const call = rewritten === command ? e : { ...e, command: rewritten };
+    const ready = await nodeReadyNow($);
     // The guards decide first (each with a next that passes), so a command they refuse claims nothing.
     const guarded = hookGuard(cfg.checks as unknown as ChecksSettings, call, () => null)
       ?? readOnlyGuard(cfg.guards as unknown as GuardsSettings, type, call, cwd, () => null)
-      ?? squeeze(cfg.squeeze as unknown as SqueezeSettings, call, $.plugin.root, () => null);
+      ?? squeeze(cfg.squeeze as unknown as SqueezeSettings, call, $.plugin.root, () => null, {
+        ready,
+        pause: () => showOnce(squeezeNotice, () => $.ui.toast(SQUEEZE_PAUSED_TEXT)),
+      });
     if (guarded) return guarded;
     const refused = await claimWrite($, call, type, bashPaths(rewritten));
     if (refused) return refused;
@@ -211,6 +234,8 @@ export function register(on) {
   });
 
   on("classic.SubagentStop", async ($, e, next) => {
+    const stoppedAt = Date.now();
+    let reviewRequested = false;
     let run: StopRun | null = null;
     let unattributed: string[] = [];
     try {
@@ -224,10 +249,18 @@ export function register(on) {
       // The ledger never blocks a subagent from finishing.
     }
     try {
-      await planReview($, e, run);
+      reviewRequested = await planReview($, e, run);
     } catch {
       // A review note never blocks a subagent from finishing either.
     }
+    void dagrFrom($, (now) => {
+      const id = String(e.agent_id ?? "");
+      const row = rowFor(id, now);
+      dagrStop(id, stoppedAt, now, {
+        name: row?.name ?? id, type: String(e.agent_type ?? ""), model: run?.model ?? row?.model ?? "",
+        selfVerdict: (run?.self_verdict ?? "none") as "pass" | "fail" | "blocked" | "none", reviewRequested,
+      });
+    });
     await releaseClaims($, String(e.agent_id ?? ""));
     noteStop(String(e.agent_id ?? ""), String(e.agent_type ?? ""), run?.self_verdict ?? null, Date.now(), run?.model ?? "");
     $.ui.invalidate("ui.render"); // crew changed: the band and pane redraw
@@ -336,7 +369,7 @@ async function lateFailures($: Api, cfg: Settings): Promise<void> {
     if (!found.changed) return;
     flagged = found.runs;
   } else {
-    const home = await $.env.get("HOME");
+    const home = await homeFolder($);
     const text = home ? await readFile($, `${home}/.claude/plugins/store/haikrew-late.json`) : null;
     setLateOff(text === null);
     if (text === null) return;
@@ -397,34 +430,88 @@ async function readFile($: Api, path: string): Promise<string | null> {
   }
 }
 
+/** The user's home folder (see home.ts), or null when the environment names none or cannot be read. */
+async function homeFolder($: Api): Promise<string | null> {
+  try {
+    return homeOf({
+      HOME: await $.env.get("HOME"),
+      USERPROFILE: await $.env.get("USERPROFILE"),
+      HOMEDRIVE: await $.env.get("HOMEDRIVE"),
+      HOMEPATH: await $.env.get("HOMEPATH"),
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the session's Node can run the CLI (see node-env.ts), from the env file the SessionStart hook writes. */
+async function nodeReadyNow($: Api): Promise<boolean> {
+  const now = Date.now();
+  if (nodeCheck && now - nodeCheck.at < NODE_RECHECK_MS) return nodeCheck.ready;
+  let ready = false;
+  try {
+    const home = await homeFolder($);
+    const text = home ? await readFile($, `${home}/.claude/plugins/store/${ENV_FILE_NAME}`) : null;
+    ready = nodeReady(parseEnv(text), now);
+  } catch {
+    ready = false;
+  }
+  nodeCheck = { at: now, ready };
+  return ready;
+}
+
+/** How long `haikrew digest` may stream a transcript past the 4 MiB read limit. */
+const DIGEST_TIMEOUT_MS = 20_000;
+
+/** Transcript access for a stop: the mod's read, then the CLI, which has no read limit. $.process is CLI only, so on other
+ * surfaces the digest throws and readTranscript gives up. */
+function transcriptIo($: Api): TranscriptIo {
+  return {
+    read: (path) => $.fs.read(path),
+    digest: async (path) => {
+      const argv = ["node", `${$.plugin.root}/scripts/haikrew.mjs`, "digest", path];
+      const r = await $.process.run(argv, { timeoutMs: DIGEST_TIMEOUT_MS });
+      if (r.exitCode !== 0) throw new Error(`haikrew digest exited ${r.exitCode}`);
+      return r.stdout;
+    },
+  };
+}
+
 /**
  * Append the finished subagent's run to the ledger and return its verdict and model. Skips (returns null) when ledger.enabled
- * is off or the transcript is unreadable.
+ * is off or the stop names no transcript. A transcript that cannot be read still gets a partial row, unless the agent has
+ * a row already (addRun keeps that one), so the run stays counted and its changes still get a review plan.
  */
 async function recordStop($: Api, e: Record<string, unknown>, unattributed: string[]): Promise<StopRun | null> {
   const cfg = await loadSettings($);
   const path = typeof e.agent_transcript_path === "string" ? e.agent_transcript_path : "";
-  const transcript = cfg.ledger.enabled && path ? await readFile($, path) : null;
-  if (transcript === null) return null;
+  if (!cfg.ledger.enabled || !path) return null;
+  const read = await readTranscript(transcriptIo($), path);
   // The transcript's usage lines hold stream-start counts, so the usage counted live from each step wins when seen,
   // unless the transcript saw more input than the live count did (combineUsage).
-  const parsed = runFromStop(e, transcript);
-  const live = liveUsage(String(e.agent_id ?? ""));
+  const id = String(e.agent_id ?? "");
+  const parsed = read ? runFromDigest(e, read) : { ...runFromStop(e, ""), model: agentModel(id) || "unknown", partial: true };
+  const live = liveUsage(id);
   const run = live ? combineUsage(parsed, live) : parsed;
   const decision = decisionFor(run.agent_id);
-  const entry = { ...run, ...(await locateFiles($, touchedBy(run.agent_id))), ...(unattributed.length ? { unattributed } : {}), name: rowFor(run.agent_id, Date.now())?.name ?? untrackedName(run.agent_id, parseTranscriptText(transcript).prompt), ...(decision ? { decision } : {}) };
+  const entry = { ...run, ...(await locateFiles($, touchedBy(run.agent_id))), ...(unattributed.length ? { unattributed } : {}), name: rowFor(run.agent_id, Date.now())?.name ?? untrackedName(run.agent_id, read?.prompt ?? ""), ...(decision ? { decision } : {}) };
   await ledgerLock(async () => {
     await $.store.set("ledger", addRun(readState(await $.store.get("ledger")), entry, cfg));
   });
-  return { self_verdict: run.self_verdict ?? "none", model: run.model, job: run.job, lang: run.lang, report: finalReport(transcript), unattributed };
+  try {
+    if (!read) $.ui.toast("HaiKrew: could not read a finished agent's transcript, so its ledger record is incomplete.");
+  } catch {
+    // A notice must not cost the run its review plan.
+  }
+  return { self_verdict: run.self_verdict ?? "none", model: run.model, job: run.job, lang: run.lang, report: read?.report ?? "", unattributed, partial: !read };
 }
 
 /**
  * After the run is recorded: a checker's verdict line settles the run it names; any other finished agent (except a review
  * or check job) gets a review plan, and a tier above none stores a packet and tells the main conversation.
  */
-async function planReview($, e: Record<string, unknown>, run: StopRun | null): Promise<void> {
-  if (!run) return;
+async function planReview($, e: Record<string, unknown>, run: StopRun | null): Promise<boolean> {
+  if (!run) return false;
   const id = String(e.agent_id ?? "");
   const name = rowFor(id, Date.now())?.name ?? id;
   const checked = parseCheckerVerdict(run.report);
@@ -434,15 +521,22 @@ async function planReview($, e: Record<string, unknown>, run: StopRun | null): P
       const marked = applyOrHold(readState(await $.store.get("ledger")), { name: checked.name, verdict: checked.verdict, checker: name, defects });
       await $.store.set("ledger", applyDefects(marked, { checkerId: id, checkedName: checked.name }, defects));
     });
-    return;
+    await dagrFrom($, (now) => dagrCheckerVerdict(id, checked.name, checked.verdict, now));
+    return false;
   }
-  if (run.job === "review" || run.job === "check") return;
+  if (run.job === "review" || run.job === "check") return false;
   const cfg = await loadSettings($);
   const state = readState(await $.store.get("ledger"));
   const stats = summary(state).by_key
     .find((k) => k.model === run.model && k.job === run.job && k.lang === run.lang);
   const record = stats && Number(stats.judged) > 0 ? { judged: Number(stats.judged), passRate: Number(stats.pass_rate) } : null;
   const { paths, lines } = touched(id);
+  // A resumed agent that stops again is noted once more only when its touched lines or paths grew (a deletion-only new
+  // file adds a path and no lines). Its packet still updates, unless this stop could not read the transcript and has
+  // nothing new: the stored packet holds the report and the test claim this stop lost.
+  const seen = notedLines(await $.store.get("review_noted"))[id];
+  const grew = !seen || lines > seen.lines || paths.length > seen.paths;
+  if (run.partial && !grew) return false;
   const own = state.runs.find((r) => r.agent_id === id);
   const bucket = checkerBucket(state.runs, run.job, run.lang, own ? sizeOf(own) : "");
   const plan = reviewPlan({ checkerBucket: bucket, mainModel: await sessionModel($), job: run.job, lang: run.lang, paths, lines, testsPassed: testsClaim(run.report), model: run.model, record, explored: wasExplored(id) },
@@ -454,7 +548,7 @@ async function planReview($, e: Record<string, unknown>, run: StopRun | null): P
       await $.store.set("ledger", { ...cur, runs: cur.runs.map((r) => (r.agent_id === id ? { ...r, checker_skipped: true } : r)) });
     });
   }
-  if (plan.tier === "none") return;
+  if (plan.tier === "none") return false;
   const packet = buildPacket({ name, type: String(e.agent_type ?? "agent"), model: run.model, spec: specOf(id), report: run.report,
     paths, lines, testsPassed: testsClaim(run.report), plan, unattributed: run.unattributed });
   // Packets are keyed by the (session-unique) name; review_packet_ids maps agent id -> name so a lookup by id finds it first.
@@ -469,14 +563,11 @@ async function planReview($, e: Record<string, unknown>, run: StopRun | null): P
     await $.store.set("review_packets", Object.fromEntries(keep.map((k) => [k, packets[k]])));
     await $.store.set("review_packet_ids", Object.fromEntries(Object.entries(ids).filter(([, n]) => keep.includes(n))));
   });
-  // A resumed agent that stops again is noted once more only when its touched lines or paths grew (a deletion-only new
-  // file adds a path and no lines); the packet above still updates.
-  const noted = notedLines(await $.store.get("review_noted"));
-  const seen = noted[id];
-  if (seen && lines <= seen.lines && paths.length <= seen.paths) return;
+  // The stop still requested a review (its packet updated), so dagr counts it as requested even with no new note.
+  if (!grew) return true;
   // Without agent tools the reviewer cannot fetch the packet, so the note carries it.
   const text = reviewNote(name, plan, paths, lines, { toolsOn: toolsOn(cfg), packet: String(packet) });
-  if (!text) return;
+  if (!text) return true;
   try {
     // A plugin's append takes the row alone; the engine stamps its origin (this plugin) and door itself.
     await $.session.append({ message: { type: "user", content: [{ type: "text", text }] } });
@@ -488,6 +579,21 @@ async function planReview($, e: Record<string, unknown>, run: StopRun | null): P
     });
   } catch {
     // A refused append only loses the note, and the next stop of this agent notes it again.
+  }
+  return true;
+}
+
+/**
+ * Feeds the dagr export from a hook, off the hook's reply path. Never throws. With no run started (the export was off
+ * at session start) it returns before reading settings, so the default costs the hot hooks nothing.
+ */
+async function dagrFrom($, observe: (now: number) => void): Promise<void> {
+  if (!dagrActive()) return;
+  try {
+    const dagr = (await loadSettings($)).dagr;
+    dagrWire(Boolean(dagr.enabled), Number(dagr.debounce_ms), dagrIo($), observe);
+  } catch {
+    // The export never costs a hook its reply.
   }
 }
 
@@ -534,7 +640,7 @@ function toolsOn(cfg: unknown): boolean {
   return (cfg as { agents?: { control?: string } }).agents?.control === "change";
 }
 
-type StopRun = { self_verdict: string; model: string; job: string; lang: string; report: string; unattributed: string[] };
+type StopRun = { self_verdict: string; model: string; job: string; lang: string; report: string; unattributed: string[]; partial: boolean };
 
 function asRecord(v: unknown): Record<string, string> {
   return typeof v === "object" && v !== null && !Array.isArray(v) ? { ...(v as Record<string, string>) } : {};
