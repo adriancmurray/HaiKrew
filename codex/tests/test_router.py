@@ -8,9 +8,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "haikrew"
 SCRIPT = SKILL / "scripts" / "router.py"
+sys.path.insert(0, str(SCRIPT.parent))
 spec = importlib.util.spec_from_file_location("haikrew_codex_router", SCRIPT)
 router = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(router)
@@ -25,6 +27,19 @@ def event(message="Implement a parser", **args):
 
 
 class RouterTests(unittest.TestCase):
+    def test_confident_jev_decision_changes_automatic_tier(self):
+        policy = json.loads(router.DEFAULT_CONFIG.read_text())
+        policy["decider"] = {"mode": "decide"}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "policy.json"
+            path.write_text(json.dumps(policy))
+            with patch.object(router, "decide", create=True,
+                              return_value=("bounded", {"status": "selected", "route": "bounded"})):
+                result, reason = router.route(event("Summarize a public guide"), path)
+            self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "allow")
+            self.assertEqual(reason, "jev_bounded")
+            self.assertEqual(result["hookSpecificOutput"]["updatedInput"]["model"], "gpt-6-luna")
+
     def test_routes_bounded_routine_and_sensitive_work(self):
         for message, tier in [
             ("HAIKREW job=research\nFind public reference material", "bounded"),

@@ -4,5 +4,13 @@
     "bounded": {"model": "gpt-6-luna", "reasoning_effort": "medium"},
     "routine": {"model": "gpt-6.1-sol", "reasoning_effort": "medium"},
     "sensitive": {"model": "gpt-6-astra", "reasoning_effort": "high"}
+  },
+  "decider": {
+    "mode": "off",
+    "model": "jev-latest",
+    "timeout_ms": 1500,
+    "min_confidence": 0.85,
+    "api_key_env": "TYPESAFE_API_KEY",
+    "env_file": ""
   }
 }

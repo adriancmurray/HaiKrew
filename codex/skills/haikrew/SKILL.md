@@ -25,8 +25,40 @@ The example [routing policy](config/routing.json) uses these originating aliases
 | Routine implementation, tests, standard review | `gpt-6.1-sol` | `medium` |
 | Security, authentication, migrations, concurrency, deployment | `gpt-6-astra` | `high` |
 
-Sensitive words override cheaper job tags. Routing is a deterministic lexical
-heuristic, so inspect the result when wording crosses categories.
+Sensitive words override cheaper job tags. The default router is a deterministic
+lexical heuristic; the optional Jev decider below adds semantic tier selection.
+
+## Use Jev in automatic routing
+
+When `decider.mode` in [config/routing.json](config/routing.json) is `decide`, the
+normal router command asks Jev to choose `bounded`, `routine`, or `sensitive` and
+applies a unique winning answer whose confidence and probability both meet
+`min_confidence` (default 0.85). Code maps the
+tier to the configured model and effort. `shadow` reports the suggestion without
+applying it; the shipped default `off` makes no call. Jev is a typed judgment
+service, not a worker model or a source of tool permission.
+
+Use the installed TypeSafe skill when available and announce “Using the TypeSafe
+skill, ...” before the crew's first Jev routing call. Verify the configured
+credential is available without printing it. The router reads `TYPESAFE_API_KEY`
+by default; `api_key_env` selects a different variable. An optional `env_file`
+points to a private absolute or `~/` environment file outside the repository.
+It is parsed as data, never sourced; pipes, devices and symlinks are refused.
+Environment values take precedence.
+
+An enabled call sends only the proposed task brief, up to 4000 characters, to
+TypeSafe's HTTPS API. Keep secrets out of briefs. Longer briefs skip the call.
+Explicit models, inherited forks, invalid launches, and sensitive lexical rules
+bypass Jev. Missing credentials, timeouts, errors, malformed or low-confidence
+answers, and answers incompatible with explicit effort keep lexical routing.
+The default total request deadline is 1500 ms, capped at 3000 ms; there are no
+redirects or retries.
+
+Inspect `permissionDecisionReason` for `haikrew_decider` status, latency, and
+observed model/token usage. Record successful observed usage using the TypeSafe
+skill and current pricing. A skipped or failed call is not proof that Jev chose
+the route. Metadata and native receipts contain no task text or credentials.
+Continue to verify actual worker completion and native interception separately.
 
 ## Portable dispatch
 

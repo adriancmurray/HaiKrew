@@ -41,6 +41,55 @@ Sensitive lexical cues override cheap job tags. Explicit supported choices are
 kept. Full-history forks inherit and cannot include model or effort overrides
 under this adapter's contract. These contracts must match the receiving tool.
 
+## Automatic Jev decisions
+
+The optional decider adds a semantic judgment to the same router command. It uses
+[TypeSafe's System One API](https://docs.typesafe.ai/api/system-one) and one Choice
+over `bounded`, `routine`, and `sensitive`; code maps the answer to the configured
+model and effort. Jev does not launch workers or grant tool permission.
+
+In `config/routing.json`, set `decider.mode` to `decide` to apply confident
+answers, or `shadow` to observe suggestions while retaining lexical routing.
+Both reported confidence and the selected option's probability must meet the
+threshold, and the selected option must be the unique most likely answer.
+The shipped default is `off`, which makes no external call. The remaining defaults
+are `model: "jev-latest"`, `min_confidence: 0.85`, and `timeout_ms: 1500`.
+The threshold is a configurable starting point, not a measured accuracy claim.
+
+Supply the key through the environment variable named by `decider.api_key_env`
+(default `TYPESAFE_API_KEY`). For hooks that do not inherit that variable, configure
+`decider.env_file` with an absolute path or a `~/` path to a private file containing
+`TYPESAFE_API_KEY=...`. Keep the file outside the repository with owner-only access.
+An existing environment variable takes precedence, including an empty value.
+The file is parsed as data: no shell sourcing, expansion, or command execution.
+Only regular files are read; pipes, devices, and symlinks are refused.
+No credential or personal path is included in this contribution.
+
+When enabled, the router sends the proposed task brief (the launch's `message`,
+`prompt`, `description`, and `task` fields) to `https://api.typesafe.ai/v1/systemone`.
+Do not put secrets in worker briefs. It sends no repository files, conversation
+history, or separately collected local state. Empty briefs and briefs over 4000
+characters skip the call. Explicit models, full-history inheritance, invalid
+launches, and the sensitive lexical override also bypass Jev.
+
+Missing credentials, malformed responses, low confidence, incompatible explicit
+effort, and service failures use the existing lexical route. The request runs in
+a child process with a total timeout capped at 3000 ms, no redirects or retries,
+and a 64 KiB response limit. The key travels to that child over stdin, never argv.
+Keep the native hook's outer timeout above the request timeout.
+
+`permissionDecisionReason` carries sanitized `haikrew_decider` metadata: status,
+selected tier/confidence when valid, latency, and observed model/token usage when
+returned. Native receipts include the same metadata; neither includes task text
+or credentials. Portable routing still creates no receipt by default. If using
+the TypeSafe skill, record successful observed usage in its session ledger using
+the [current model price](https://docs.typesafe.ai/models). Timeouts may hide a
+billed upstream result, so missing usage is unknown, not proof of zero cost.
+
+Verify with a harmless synthetic brief: inspect the decider metadata and the
+returned launch arguments, then dispatch those arguments through the live tool.
+This proves the portable workflow. It does not prove native hook interception.
+
 ## Optional native hooks
 
 Use portable routing unless interception has been demonstrated in the receiving
@@ -115,7 +164,8 @@ node --test tests/*.spec.ts
 The repository's `.haikrew/verify` is the full Claude plugin/release check; inspect
 it and satisfy its prerequisites before claiming release verification. The Python
 suite exercises routes, overrides, fork handling, malformed input, custom policy,
-CLI behavior and receipt privacy. It makes no model or network calls.
+CLI behavior, Jev confidence and fallback, credential parsing, bounded transport,
+and receipt privacy. It makes no model or network calls.
 
 Before promotion: the contributor reviews the diff, supported Codex deployments
 and model configuration are agreed, and real native interception is demonstrated

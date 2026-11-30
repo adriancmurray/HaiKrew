@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sys
+from jev_decider import decide
 
 MODELS = {"gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol"}
 EFFORTS = {"low", "medium", "high", "xhigh", "max", "ultra"}
@@ -40,17 +41,21 @@ def validate_choice(choice):
         raise ValueError("unsupported model effort")
 
 
-def load_policy(path):
+def load_settings(path):
     with open(path, encoding="utf-8") as stream:
         policy = json.load(stream)
-    if not isinstance(policy, dict) or set(policy) != {"version", "routes"} or type(policy["version"]) is not int or policy["version"] != 1:
+    if not isinstance(policy, dict) or set(policy) - {"version", "routes", "decider"} or not {"version", "routes"} <= set(policy) or type(policy["version"]) is not int or policy["version"] != 1:
         raise ValueError("unsupported routing policy")
     routes = policy["routes"]
     if not isinstance(routes, dict) or set(routes) != {"bounded", "routine", "sensitive"}:
         raise ValueError("routing policy requires bounded, routine and sensitive routes")
     for choice in routes.values():
         validate_choice(choice)
-    return routes
+    return policy
+
+
+def load_policy(path):
+    return load_settings(path)["routes"]
 
 
 def recognized(name):
@@ -69,7 +74,9 @@ def route(event, config=DEFAULT_CONFIG):
         args = event.get("tool_input")
         if not isinstance(args, dict):
             raise ValueError("tool_input must be an object")
-        routes = load_policy(config)
+        policy = load_settings(config)
+        routes = policy["routes"]
+        decider_info = {}
         fork = args.get("fork_turns")
         if fork not in {None, "none", "all"}:
             raise ValueError("unsupported fork_turns")
@@ -92,7 +99,22 @@ def route(event, config=DEFAULT_CONFIG):
                 raise ValueError("task text must be a string")
             text = "\n".join(text_parts)
             reason = task_route(text)
-            picked = dict(routes[reason])
+            validate_choice({**routes[reason], **({"reasoning_effort": effort} if effort is not None else {})})
+            if reason != "sensitive":
+                tier, decider_info = decide(text, policy.get("decider", {}))
+                if tier is not None and effort is not None:
+                    try:
+                        validate_choice({**routes[tier], "reasoning_effort": effort})
+                    except ValueError:
+                        tier = None
+                        decider_info["status"] = "incompatible_effort"
+                if tier is not None:
+                    reason = "jev_" + tier
+                else:
+                    tier = reason
+            else:
+                tier = reason
+            picked = dict(routes[tier])
             if effort is not None:
                 picked["reasoning_effort"] = effort
         validate_choice(picked)
@@ -100,7 +122,10 @@ def route(event, config=DEFAULT_CONFIG):
         if effort is not None or model is None:
             updated["reasoning_effort"] = picked["reasoning_effort"]
         updated["fork_turns"] = "none"
-        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": updated}}, reason
+        output = {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": updated}
+        if decider_info:
+            output["permissionDecisionReason"] = json.dumps({"haikrew_decider": decider_info}, sort_keys=True)
+        return {"hookSpecificOutput": output}, reason
     except (ValueError, TypeError, OSError) as exc:
         # Never echo exception data, paths, task text, or configuration contents.
         return deny("HaiKrew: invalid agent launch or routing policy"), "deny"
@@ -110,6 +135,8 @@ def receipt(path, event, result, reason):
     output = result.get("hookSpecificOutput", {})
     args = output.get("updatedInput", {})
     record = {"route": reason, "decision": output.get("permissionDecision", "unchanged"), "model": args.get("model"), "reasoning_effort": args.get("reasoning_effort")}
+    if output.get("permissionDecisionReason", "").startswith('{"haikrew_decider":'):
+        record["decider"] = json.loads(output["permissionDecisionReason"])["haikrew_decider"]
     for key in ("session_id", "tool_use_id"):
         value = event.get(key) if isinstance(event, dict) else None
         if isinstance(value, str):
