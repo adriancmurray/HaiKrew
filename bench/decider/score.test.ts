@@ -113,3 +113,20 @@ test("effort_confident is the share of answers at or above the minimum, not thei
   ], reference, { timeoutMs: 800, minConfidence: 0.6 })["jev-1.14.0"];
   assert.equal(s.effort_confident, 0.5);
 });
+
+test("model_top reads the highest model probability, whatever the confidence field says", () => {
+  const sure = answersFor(A, { confidence: 0.2 }) as Record<string, Record<string, unknown>>;
+  sure.model = { ...sure.model, probabilities: { haiku: 0.8, sonnet: 0.15, opus: 0.05 } };
+  const wrong = answersFor(A, { choice: "sonnet", confidence: 0.2 }) as Record<string, Record<string, unknown>>;
+  wrong.model = { ...wrong.model, probabilities: { haiku: 0.3, sonnet: 0.65, opus: 0.05 } };
+  const flat = answersFor(A, { confidence: 0.2 }) as Record<string, Record<string, unknown>>;
+  flat.model = { ...flat.model, probabilities: { haiku: 0.4, sonnet: 0.35, opus: 0.25 } };
+  const s = summarize([
+    row({ item: "a", repeat: 0, conn: "cold", ms: 100, answers: sure }),
+    row({ item: "a", repeat: 1, conn: "warm", ms: 50, answers: wrong }),
+    row({ item: "a", repeat: 2, conn: "warm", ms: 50, answers: flat }),
+  ], reference, { timeoutMs: 800, minConfidence: 0.6 })["jev-1.14.0"];
+  assert.equal(s.model_top, 2 / 3);
+  assert.equal(s.model_agree_top, 0.5);
+  assert.equal(s.usable, 0);
+});
