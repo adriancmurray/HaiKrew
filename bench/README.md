@@ -79,3 +79,10 @@ Metrics to record per run:
 - wall time, from launch to the last coder's return.
 
 Known limits: the specs and hidden suites were written by the same author, and refcheck shows only that the reference satisfies them, not that the specs are sufficient. Expect the first real runs to show spec gaps.
+
+## Decider bench (bench/decider)
+
+Sends HaiKrew's decider request for 24 task prompts to hosted decision models (TypeSafe's Jev, Cloudflare's Clef
+models), times each call and scores the answers against labels Claude wrote in advance. Needs API keys for the
+models it calls. See [decider/README.md](decider/README.md) for the run, the scoring and the 2026-11-30 results.
+

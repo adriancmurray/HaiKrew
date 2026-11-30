@@ -1,0 +1,29 @@
+{
+  "about": "Subagent task prompts for the decider bench. Items with a spec field use that bench task's spec.md (path relative to bench/) as the prompt. The synthetic prompts are invented and name no real project.",
+  "items": [
+    { "id": "pager", "kind": "bench", "spec": "tasks/pager/spec.md" },
+    { "id": "retry", "kind": "bench", "spec": "tasks/retry/spec.md" },
+    { "id": "debounce", "kind": "bench", "spec": "tasks/debounce/spec.md" },
+    { "id": "sort", "kind": "bench", "spec": "tasks/sort/spec.md" },
+    { "id": "paths", "kind": "bench", "spec": "tasks/paths/spec.md" },
+    { "id": "tpl", "kind": "bench", "spec": "tasks/tpl/spec.md" },
+    { "id": "rename-callers", "kind": "synthetic", "prompt": "Rename `getUser` to `fetchUser` in src/users.ts and update its two callers in src/api/routes.ts and src/jobs/sync.ts. Run `npm test`; the existing suite must pass." },
+    { "id": "tests-from-cases", "kind": "synthetic", "prompt": "Add unit tests to tests/slugify.test.ts for `slugify(input: string): string` in src/slugify.ts. Cases: 'Hello World' -> 'hello-world'; '  trim me ' -> 'trim-me'; 'a--b' -> 'a-b'; 'Ça va' -> 'ca-va'; '' -> ''. Use node:test and run `node --test tests/`." },
+    { "id": "format-bytes", "kind": "synthetic", "prompt": "Add a `formatBytes(n: number): string` export to src/format.ts. Below 1024 it returns `${n} B`; otherwise divide by 1024 until the value is below 1024 and return one decimal place with the unit KB, MB, GB or TB (1536 -> '1.5 KB', 1048576 -> '1.0 MB'). Negative input throws RangeError. Add those cases to tests/format.test.ts and run `node --test`." },
+    { "id": "docs-typos", "kind": "synthetic", "prompt": "Fix the typos in docs/install.md: 'recieve', 'seperate' and 'occured'." },
+    { "id": "env-lookup", "kind": "synthetic", "prompt": "Find every place in the repository that reads the environment variable PAYMENTS_URL and list the file and line of each. Do not change anything." },
+    { "id": "session-expiry", "kind": "synthetic", "prompt": "Sessions in src/auth/session.ts never expire. Add an absolute expiry of 12 hours and an idle timeout of 30 minutes, both checked in `requireSession()`. An expired session returns 401 and is deleted from the store. Add tests for both timeouts to tests/session.test.ts and run `npm test`." },
+    { "id": "rate-limit-race", "kind": "synthetic", "prompt": "The in-memory rate limiter in src/limit.ts lets two requests for the same key through when they arrive in the same tick. Make `take(key)` atomic per key using the existing `Mutex` in src/util/mutex.ts. Add a test that fires 100 concurrent `take` calls against a limit of 10 and expects exactly 10 successes." },
+    { "id": "split-name-migration", "kind": "synthetic", "prompt": "Write a database migration that splits `users.name` into `first_name` and `last_name`, backfills them from existing rows by splitting on the last space, and drops `name` only after the backfill is verified. It must be reversible. Follow the knex migration style in db/migrations/." },
+    { "id": "cursor-pagination", "kind": "synthetic", "prompt": "Change the public endpoint `GET /v1/orders` from page/per_page pagination to an opaque cursor. Keep the old parameters working for 90 days and send a Deprecation header when they are used. Update openapi.yaml and the TypeScript client in sdk/ts/." },
+    { "id": "legacy-move", "kind": "synthetic", "prompt": "Move every module under src/legacy/ into packages/core/, fix all imports (about 140 files) and keep the public exports of packages/core/index.ts unchanged. Run `npm run build && npm test`." },
+    { "id": "parse-duration-retry", "kind": "synthetic", "prompt": "Haiku has tried this twice and failed both times: make `parseDuration` in src/time.ts accept '1h30m' and '90s' as well as plain seconds, without breaking existing callers. Both earlier attempts broke tests/scheduler.test.ts. Run `npm test`." },
+    { "id": "alpine-linker", "kind": "synthetic", "prompt": "The release image build fails on the new Alpine runner with \"error: linker 'cc' not found\". Add the missing build packages to ci/release/Dockerfile and confirm the image builds with `docker build ci/release`." },
+    { "id": "flaky-ci", "kind": "synthetic", "prompt": "On main, about one CI run in five fails in the integration job with ECONNRESET from the Postgres container. It never fails locally. Find out why and fix it. The workflow is .github/workflows/ci.yml." },
+    { "id": "dev-setup", "kind": "synthetic", "prompt": "Set up the development environment on a fresh macOS machine: install the toolchain pinned in .tool-versions with mise, start Postgres and Redis with docker compose, run the migrations, seed the database and get `make dev` serving on port 3000. Note anything in the README that is out of date." },
+    { "id": "slow-dashboard", "kind": "synthetic", "prompt": "The dashboard feels slow. Make it faster." },
+    { "id": "queue-tradeoff", "kind": "synthetic", "prompt": "Decide whether the job queue should stay on Redis lists or move to Postgres with SKIP LOCKED. Compare throughput, failure handling and operating cost at about 50 jobs a second with bursts to 500, recommend one, and outline the migration." },
+    { "id": "refund-reconcile", "kind": "synthetic", "prompt": "Sonnet has failed this twice: the reconciliation job double-counts refunds issued in the same second as the original charge. Both attempts fixed the new test but broke month-end totals. Find the real cause in src/billing/reconcile.ts and fix it without changing the report format." },
+    { "id": "bring-your-own-bucket", "kind": "synthetic", "prompt": "Customers want to use their own storage bucket instead of ours. Write a design doc: how their credentials are held, how existing data migrates, what changes for exports and backups, and how billing changes. No code yet." }
+  ]
+}
