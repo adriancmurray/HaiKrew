@@ -44,9 +44,9 @@ The decider returns a validated tier plus metadata; it never launches a worker.
 
 ### Task 2: Enable and verify the installation; update the PR
 
-- [ ] Preserve existing local skill customizations and back up replaced files outside the source tree.
-- [ ] Install reviewed routing files; configure local `decide` and the existing private environment file.
-- [ ] Run the installed router on a public synthetic brief, record actual Jev usage and latency, and dispatch its returned arguments.
+- [x] Preserve existing local skill customizations and back up replaced files outside the source tree.
+- [x] Install reviewed routing files; configure local `decide` and the existing private environment file.
+- [x] Run the installed router on a public synthetic brief, record actual Jev usage and latency, and dispatch its returned arguments.
 - [ ] Push the existing draft branch and rewrite PR #4 around its final behavior and verification.
 - [ ] Read back the PR commit/draft status, preserve the checkout, and publish one final handoff.
 
@@ -69,3 +69,16 @@ The decider returns a validated tier plus metadata; it never launches a worker.
 - A synthetic public brief resolved to Jev 1.14.0, selected bounded with confidence
   0.98 in 294 ms, and its returned worker arguments completed successfully.
   Observed usage: 482 input and 39 output tokens. This is portable dispatch proof.
+- Upstream main `029ea9f` was merged and the README conflict resolved by retaining
+  both install guides. Final Node checks: 83 pass, 2 platform skips; plugin tests:
+  486 pass. The old desktop failure is resolved by the upstream changes.
+- The release wrapper cannot count its benchmark tests without GNU `timeout` on
+  this Mac. Equivalent direct Node execution with Python's 180-second per-process
+  timeout passed all six reference cases (138 assertions), and every starter
+  failed its hidden suite as expected. No benchmark source was changed.
+- The installed routing code matches the reviewed checkout. Local skill additions
+  were preserved, and backups kept outside this repository. An installed-default
+  router call selected bounded at confidence 0.98/probability 0.99 in 259 ms; its
+  worker completed. Two observed Jev 1.14.0 calls used 964 input and 78 output
+  tokens, costing $0.000040488 at the verified $0.042 per million input tokens.
+- Native hook interception remains unproven in this orchestration environment.
