@@ -36,6 +36,7 @@ import { checkHealth, healthLine } from "../src/mod/health.ts";
 import { flagLate, mergeLate, repoOf } from "../src/mod/late.ts";
 import type { LateFields, RunGit } from "../src/mod/late.ts";
 import { applyLateFile, parseLateFile, setLateOff } from "../src/mod/late-file.ts";
+import { ENV_FILE_NAME, SQUEEZE_PAUSED_TEXT, nodeReady, parseEnv, showOnce } from "../src/mod/node-env.ts";
 import { dagrIo, registerAgentTools } from "../src/mod/agents.ts";
 import { dagrActive, dagrActivity, dagrCheckerVerdict, dagrSpawn, dagrStop } from "../src/mod/dagr-run.ts";
 import { dagrEnsure, dagrWire } from "../src/mod/dagr-wire.ts";
@@ -45,6 +46,11 @@ import type { Settings } from "../src/schema.ts";
 
 /** Set at the first agent launch: the late-failure check runs once per load (the pane owns the one session.start hook). */
 let startChecked = false;
+/** The squeeze-paused notice, shown once per session. */
+const squeezeNotice = { shown: false };
+/** The Node check behind squeeze, read at most every 10 minutes so Bash calls stay cheap. */
+let nodeCheck: { at: number; ready: boolean } | null = null;
+const NODE_RECHECK_MS = 10 * 60 * 1000;
 
 /** Claude Code calls this once when the mod loads, with the `on` that attaches hooks. */
 export function register(on) {
@@ -205,10 +211,14 @@ export function register(on) {
     const command = String(e.command || "");
     const rewritten = rewriteLauncher(command, $.plugin.root);
     const call = rewritten === command ? e : { ...e, command: rewritten };
+    const ready = await nodeReadyNow($);
     // The guards decide first (each with a next that passes), so a command they refuse claims nothing.
     const guarded = hookGuard(cfg.checks as unknown as ChecksSettings, call, () => null)
       ?? readOnlyGuard(cfg.guards as unknown as GuardsSettings, type, call, cwd, () => null)
-      ?? squeeze(cfg.squeeze as unknown as SqueezeSettings, call, $.plugin.root, () => null);
+      ?? squeeze(cfg.squeeze as unknown as SqueezeSettings, call, $.plugin.root, () => null, {
+        ready,
+        pause: () => showOnce(squeezeNotice, () => $.ui.toast(SQUEEZE_PAUSED_TEXT)),
+      });
     if (guarded) return guarded;
     const refused = await claimWrite($, call, type, bashPaths(rewritten));
     if (refused) return refused;
@@ -417,6 +427,22 @@ async function readFile($: Api, path: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** Whether the session's Node can run the CLI (see node-env.ts), from the env file the SessionStart hook writes. */
+async function nodeReadyNow($: Api): Promise<boolean> {
+  const now = Date.now();
+  if (nodeCheck && now - nodeCheck.at < NODE_RECHECK_MS) return nodeCheck.ready;
+  let ready = false;
+  try {
+    const home = await $.env.get("HOME");
+    const text = home ? await readFile($, `${home}/.claude/plugins/store/${ENV_FILE_NAME}`) : null;
+    ready = nodeReady(parseEnv(text), now);
+  } catch {
+    ready = false;
+  }
+  nodeCheck = { at: now, ready };
+  return ready;
 }
 
 /** How long `haikrew digest` may stream a transcript past the 4 MiB read limit. */

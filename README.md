@@ -6,6 +6,26 @@ HaiKrew is a Claude Code mod (plugin) for token-efficient agent crews. A subagen
 
 Unofficial community plugin; not affiliated with Anthropic.
 
+## New to Claude Code?
+
+In the desktop app:
+
+1. Open Plugins in the left sidebar.
+2. Press the + button, then Add marketplace.
+3. Enter `adriancmurray/HaiKrew`, then press Sync.
+4. Install **haikrew**.
+5. Restart the app.
+6. Type `/haikrew` to open the pane, then switch the gate on. It is off after install, on purpose.
+
+In a terminal, the same two steps as commands:
+
+```text
+/plugin marketplace add adriancmurray/HaiKrew
+/plugin install haikrew@haikrew
+```
+
+Node 22.18 or later (nodejs.org; on Windows the LTS installer) is needed for squeeze and the CLI. Without it HaiKrew still runs; squeeze stays paused and says so. Windows works without Git Bash.
+
 ## Install
 
 Requirements:

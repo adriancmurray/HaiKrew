@@ -2,18 +2,20 @@
  * Argument dispatch for scripts/haikrew.mjs. Each subcommand calls one module function.
  * Hooks, the ledger and the panel run inside the Claude Code mod (hooks/register.ts), not here.
  */
-import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AnalyzeIo } from "./analyze.ts";
 import { LATE_FILE_NAME, lateFailuresCmd, type LateIo } from "./latecli.ts";
+import { ENV_FILE_NAME } from "./mod/node-env.ts";
 import { defaults, validate } from "./schema.ts";
+import { sessionStartCmd, type SessionIo } from "./sessioncli.ts";
 import { listMarkdown, splitLines } from "./squeeze.ts";
 
 const USAGE = "usage: haikrew squeeze [--max-lines N] [--wrap PREFIX] -- <cmd...> | verify | " +
   "patterns check [--dir PATH] [--max-files N] [--max-lines N] | analyze [--store PATH] | late-failures [--days N] | " +
-  "digest <transcript> | dagr-publish <json>";
+  "digest <transcript> | dagr-publish <json> | session-start";
 /** How long one git call may run before late-failures gives up on it. */
 const GIT_TIMEOUT_MS = 15000;
 /** The `patterns check` caps when no flag overrides them. */
@@ -46,6 +48,7 @@ export async function main(argv: string[]): Promise<number> {
     if (!flags) return badArgs("late-failures");
     return lateFailuresCmd(flags.days as number, lateIo());
   }
+  if (cmd === "session-start") return rest.length === 0 ? sessionStartCmd(sessionIo()) : badArgs("session-start");
   if (cmd === "digest") {
     if (rest.length !== 1) return badArgs("digest");
     const { digestCmd } = await import("./digest.ts");
@@ -185,6 +188,32 @@ function lateIo(): LateIo {
       renameSync(tmp, file);
     },
     now: Date.now,
+  };
+}
+
+/**
+ * The real io for `session-start`: the env file written through a temp file (a reader never sees half of it), and
+ * late-failures started as a detached child of this script's Node, with its error event ignored so a failed start
+ * cannot crash this process.
+ */
+function sessionIo(): SessionIo {
+  const dir = storeFolder();
+  const file = join(dir, ENV_FILE_NAME);
+  return {
+    script: process.argv[1] ?? "",
+    nodeVersion: process.versions.node,
+    now: Date.now,
+    write: (text) => {
+      mkdirSync(dir, { recursive: true });
+      const tmp = `${file}.${process.pid}.tmp`;
+      writeFileSync(tmp, text);
+      renameSync(tmp, file);
+    },
+    spawn: (argv, options) => {
+      const child = spawn(process.execPath, argv, options);
+      child.on("error", () => undefined);
+      child.unref();
+    },
   };
 }
 
