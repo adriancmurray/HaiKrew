@@ -13,7 +13,7 @@ Needs Node 22.18+. No dependencies.
   task text and the decider's criteria.
 - `models.ts`: model ids, endpoints and price per million input tokens.
 - `run.ts`: sends HaiKrew's own `deciderRequest()` body to each model and appends one JSONL row per call to
-  `bench/runs/decider/`.
+  `bench/decider/runs/` (git-ignored, and outside `bench/runs/`, which `haikrew verify` deletes).
 - `score.ts`: reads a run and prints the tables below (`--json` for the raw summary). `score.test.ts` covers it.
 
 ## Rerun
@@ -22,7 +22,7 @@ export TYPESAFE_API_KEY=...          # Jev
 export CLOUDFLARE_ACCOUNT_ID=...     # Clef on Workers AI
 export CLOUDFLARE_API_TOKEN=...      # a token with Workers AI Read and Edit
 node bench/decider/run.ts --repeats 3            # --models a,b and --items x,y narrow it
-node bench/decider/score.ts bench/runs/decider/<file>.jsonl
+node bench/decider/score.ts bench/decider/runs/<file>.jsonl
 ```
 - A model whose variables are missing is skipped. Rows hold no keys, headers, URLs or account ids.
 - Repeat 0 opens a new TLS connection for every call (cold), which is what one decider call per launch looks like.
@@ -37,6 +37,9 @@ node bench/decider/score.ts bench/runs/decider/<file>.jsonl
 - `model conf>=0.6`: share of model picks at or above `decider.min_confidence` (default 0.6). HaiKrew ignores a pick
   below it.
 - `usable`: share of all calls HaiKrew could act on: answered, within the timeout and confident.
+- `top prob>=0.6`: share of model picks whose highest probability reaches 0.6, and `agree when top` their agreement.
+  HaiKrew reads the `confidence` field, which each provider computes its own way, so this column puts the models on
+  the same footing.
 - `agree`: the answer matches Claude's label. Score questions use the most probable level; yes/no questions use
   noul >= 0.5.
 - `stable`: share of items where every repeat picked the same model.
@@ -47,13 +50,14 @@ always said Haiku would agree on 71% of model picks. HaiKrew's shadow mode, whic
 each run's verdict, is the real test.
 
 ## Results (2026-11-30, 24 items, 3 repeats, 360 calls, from one Mac)
-| model | calls | errors | cold p50 | cold p90 | warm p50 | warm p90 | within timeout | model agree | model conf>=0.6 | agree when confident | usable | effort conf>=0.6 | all agree | stable | $/1k |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| jev-1.14.0 | 72 | 0 | 133 | 187 | 85 | 118 | 100% | 88% | 79% | 100% | 79% | 90% | 86% | 100% | 0.0428 |
-| jev-1.13.0 | 72 | 0 | 138 | 167 | 92 | 123 | 100% | 86% | 79% | 100% | 79% | 82% | 84% | 96% | 0.0428 |
-| clef-flash | 72 | 0 | 291 | 466 | 201 | 315 | 99% | 90% | 0% | - | 0% | 8% | 83% | 96% | 0.0405 |
-| clef-omni | 72 | 0 | 278 | 352 | 229 | 302 | 99% | 83% | 25% | 100% | 25% | 4% | 78% | 100% | 0.1587 |
-| clef | 72 | 0 | 1524 | 5165 | 1172 | 2841 | 32% | 92% | 38% | 100% | 10% | 8% | 90% | 100% | 0.2560 |
+### Models
+| model | calls | errors | cold p50 | cold p90 | warm p50 | warm p90 | within timeout | model agree | model conf>=0.6 | agree when confident | usable | top prob>=0.6 | agree when top | effort conf>=0.6 | all agree | stable | $/1k |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| jev-1.14.0 | 72 | 0 | 133 | 187 | 85 | 118 | 100% | 88% | 79% | 100% | 79% | 88% | 100% | 90% | 86% | 100% | 0.0428 |
+| jev-1.13.0 | 72 | 0 | 138 | 167 | 92 | 123 | 100% | 86% | 79% | 100% | 79% | 90% | 88% | 82% | 84% | 96% | 0.0428 |
+| clef-flash | 72 | 0 | 291 | 466 | 201 | 315 | 99% | 90% | 0% | - | 0% | 56% | 100% | 8% | 83% | 96% | 0.0405 |
+| clef-omni | 72 | 0 | 278 | 352 | 229 | 302 | 99% | 83% | 25% | 100% | 25% | 88% | 90% | 4% | 78% | 100% | 0.1587 |
+| clef | 72 | 0 | 1524 | 5165 | 1172 | 2841 | 32% | 92% | 38% | 100% | 10% | 79% | 95% | 8% | 90% | 100% | 0.2560 |
 
 ### Agreement per question
 | question | jev-1.14.0 | jev-1.13.0 | clef-flash | clef-omni | clef |
@@ -84,12 +88,15 @@ Mean model confidence after each pick. * marks items the labeller called ambiguo
   one of them matched Claude, and the median cold call took 133 ms. Its three model misses were all below 0.6
   confidence, so HaiKrew would have ignored them and kept the gate's choice.
 - Jev 1.13 is close on model picks (86%) but behind 1.14 on effort (82% against 89%) and slightly less stable.
-- Clef reports low confidence on nearly every answer. clef-flash agreed with 90% of Claude's model picks but never
-  reached 0.6, so at the default it would decide nothing. A lower `min_confidence` for Clef would need its own check
-  of how often its low-confidence picks are wrong.
+- Clef's `confidence` is a different quantity from Jev's. It never equalled Clef's highest probability (0 of 216 model
+  answers), while Jev's equalled its highest probability on 68 of 144. HaiKrew's 0.6 floor applies to `confidence`,
+  so clef-flash, which agreed with 90% of Claude's model picks, would decide nothing at the default. On top
+  probability, clef-omni reaches 0.6 as often as Jev 1.14 (88%) and agrees on 90% of those picks. A per-provider floor,
+  or reading the top probability, would need its own check before HaiKrew relies on it.
 - clef had the highest raw agreement (92% on model, 90% over all questions) but took 1.5 s at the cold median and
   5.2 s at p90; 32% of its calls finished within 800 ms.
 - clef-omni was as fast as clef-flash and confident on a quarter of its picks, but weakest on effort and size (50%).
+- `needs_review` is Jev's weakest question: 72% for 1.14, against 96% for clef.
 - The models split on the 7 Sonnet and Opus items. Model-pick agreement on Haiku items and on the rest:
 
   | | jev-1.14.0 | jev-1.13.0 | clef-flash | clef-omni | clef |
@@ -104,5 +111,6 @@ HaiKrew posts to `<decider.url>/v1/systemone` and checks `<decider.url>/health` 
 neither hosted service can be the decider directly: both need a key. A loopback relay that adds the key and answers
 `/health` works; Clefkit's `worker/` proxy does this for Workers AI.
 
-Known limits: one labeller, 24 items, and one run from one place. Claude wrote the synthetic prompts and a different
-Claude model labelled them.
+Known limits: one labeller, 24 items, and one run from one place. `history` was empty and most prompts are a few
+sentences, so tokens, cost and latency are a floor: a real request carries up to 30 history rows and 4,000
+characters of task. Claude wrote the synthetic prompts and a different Claude model labelled them.

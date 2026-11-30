@@ -41,6 +41,10 @@ export type ModelSummary = {
   model_agree_confident: number | null;
   /** Share of all calls HaiKrew could act on: ok, within the timeout, and a model answer at or above the minimum confidence. */
   usable: number | null;
+  /** Share of ok rows whose highest model probability reaches the minimum: the same floor on a like-for-like quantity. */
+  model_top: number | null;
+  /** Agreement with the reference among those rows. */
+  model_agree_top: number | null;
   effort_confident: number | null;
   all_agree: number | null;
   per_question: Record<QuestionId, number | null>;
@@ -201,6 +205,18 @@ function agreementOf(rows: RunRow[], reference: Reference, minConfidence: number
 }
 
 /** Scores every model in the runs. Rows for items missing from the reference count for latency and cost only. */
+/** The highest probability in a model answer, or null. */
+function topProbability(rows: RunRow[], reference: Reference, minConfidence: number): Pick<ModelSummary, "model_top" | "model_agree_top"> {
+  const ok = rows.filter((r) => r.ok && reference.items[r.item]);
+  const top = ok.filter((r) => {
+    const probs = asObject(asObject(r.answers)?.model)?.probabilities;
+    const values = Object.values(asObject(probs) ?? {}).filter((v): v is number => typeof v === "number");
+    return values.length > 0 && Math.max(...values) >= minConfidence;
+  });
+  const agree = top.filter((r) => readAnswer(asObject(r.answers)?.model, "choice").value === reference.items[r.item].model).length;
+  return { model_top: share(top.length, ok.length), model_agree_top: top.length ? agree / top.length : null };
+}
+
 export function summarize(rows: RunRow[], reference: Reference, opts: { timeoutMs: number; minConfidence: number }): Record<string, ModelSummary> {
   const byModel = new Map<string, RunRow[]>();
   for (const row of rows) byModel.set(row.model, [...(byModel.get(row.model) ?? []), row]);
@@ -211,6 +227,7 @@ export function summarize(rows: RunRow[], reference: Reference, opts: { timeoutM
       errors: modelRows.filter((r) => !r.ok).length,
       ...latencyAndCost(modelRows, model, opts.timeoutMs),
       ...agreementOf(modelRows, reference, opts.minConfidence),
+      ...topProbability(modelRows, reference, opts.minConfidence),
       usable: share(modelRows.filter((r) => {
         const c = readAnswer(asObject(r.answers)?.model, "choice").confidence;
         return r.ok && r.ms <= opts.timeoutMs && c !== null && c >= opts.minConfidence;
@@ -233,7 +250,7 @@ function ms(v: number | null): string {
 /** The two Markdown tables: latency and agreement per model, then per-question agreement. */
 function markdown(summary: Record<string, ModelSummary>, minConfidence: number): string {
   const models = Object.keys(summary);
-  const head = `| model | calls | errors | cold p50 | cold p90 | warm p50 | warm p90 | within timeout | model agree | model conf>=${minConfidence} | agree when confident | usable | effort conf>=${minConfidence} | all agree | stable | $/1k |`;
+  const head = `| model | calls | errors | cold p50 | cold p90 | warm p50 | warm p90 | within timeout | model agree | model conf>=${minConfidence} | agree when confident | usable | top prob>=${minConfidence} | agree when top | effort conf>=${minConfidence} | all agree | stable | $/1k |`;
   const lines = [
     "## Models",
     head,
@@ -241,7 +258,7 @@ function markdown(summary: Record<string, ModelSummary>, minConfidence: number):
     ...models.map((m) => {
       const s = summary[m];
       const cells = [m, s.calls, s.errors, ms(s.cold_p50), ms(s.cold_p90), ms(s.warm_p50), ms(s.warm_p90), pct(s.within_timeout),
-        pct(s.model_agree), pct(s.model_confident), pct(s.model_agree_confident), pct(s.usable), pct(s.effort_confident), pct(s.all_agree),
+        pct(s.model_agree), pct(s.model_confident), pct(s.model_agree_confident), pct(s.usable), pct(s.model_top), pct(s.model_agree_top), pct(s.effort_confident), pct(s.all_agree),
         pct(s.stable), s.cost_per_1k === null ? "-" : s.cost_per_1k.toFixed(4)];
       return `| ${cells.join(" | ")} |`;
     }),

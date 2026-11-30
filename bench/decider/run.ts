@@ -42,7 +42,7 @@ Calls each decider model on each bench item and appends one JSON line per call t
   --repeats N   repeats per item; repeat 0 is cold, later repeats warm (default 3)
   --models a,b  model keys from models.ts (default: all)
   --items id,id item ids from items.json (default: all)
-  --out file    output JSONL (default bench/runs/decider/<timestamp>.jsonl)
+  --out file    output JSONL (default bench/decider/runs/<timestamp>.jsonl)
 `;
 
 /** The value as a plain object, or null for anything else. */
@@ -211,7 +211,7 @@ async function main(): Promise<void> {
   if (models.length === 0) throw new Error("no runnable models");
 
   const stamp = new Date().toISOString().replace(/:/g, "-");
-  const out = path.resolve(values.out ?? path.join("bench", "runs", "decider", `${stamp}.jsonl`));
+  const out = path.resolve(values.out ?? path.join(BENCH_DIR, "decider", "runs", `${stamp}.jsonl`));
   mkdirSync(path.dirname(out), { recursive: true });
 
   for (let repeat = 0; repeat < repeats; repeat++) {
