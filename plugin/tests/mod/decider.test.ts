@@ -1,6 +1,6 @@
 /** Mod tests for the decider: request shape, reading each answer shape, exploration, review bump and gate wiring with a fake ask. */
 import { expect, test } from "claude-code/testing";
-import { decideSpawn, deciderRequest, readDecision, runDecider } from "../../src/mod/decider.ts";
+import { decideSpawn, deciderRequest, deciderTarget, keyVar, readDecision, runDecider } from "../../src/mod/decider.ts";
 import type { DeciderDeps, DeciderSettings, HistoryRow } from "../../src/mod/decider.ts";
 import type { PolicyRun } from "../../src/mod/policy.ts";
 import { gate, resolveModel } from "../../src/mod/gate.ts";
@@ -194,4 +194,29 @@ test("decider settings validate", () => {
   expect(validate("decider", "target_pass", 1.2)).not.toBe(null);
   expect(validate("decider", "min_runs", 8)).toBe(null);
   expect(validate("decider", "min_runs", 0)).not.toBe(null);
+});
+
+test("the key variable follows the endpoint: Jev's host reads TYPESAFE_API_KEY, anything else HAIKREW_DECIDER_KEY", () => {
+  expect(keyVar("https://api.typesafe.ai")).toBe("TYPESAFE_API_KEY");
+  expect(keyVar("http://127.0.0.1:8790")).toBe("HAIKREW_DECIDER_KEY");
+  expect(keyVar("nonsense")).toBe("HAIKREW_DECIDER_KEY");
+});
+
+test("the Jev target: endpoint, bearer key and default model, with the key only where it may go", () => {
+  const jev = deciderTarget("https://api.typesafe.ai/", "", "k");
+  expect(jev).toEqual({ ok: true, endpoint: "https://api.typesafe.ai/v1/systemone", headers: { "content-type": "application/json", Authorization: "Bearer k" }, model: "jev-latest" });
+  expect(deciderTarget("https://api.typesafe.ai", "jev-1.14.0", "k")).toMatchObject({ ok: true, model: "jev-1.14.0" });
+  for (const key of [undefined, "  "]) {
+    const t = deciderTarget("https://api.typesafe.ai", "", key);
+    expect(t.ok).toBe(false);
+    expect(t.ok ? "" : t.reason).toContain("TYPESAFE_API_KEY");
+  }
+  expect(deciderTarget("http://127.0.0.1:8790", "", undefined)).toEqual({ ok: true, endpoint: "http://127.0.0.1:8790/v1/systemone", headers: { "content-type": "application/json" }, model: null });
+  expect(deciderTarget("http://127.0.0.1:8790", "", "k")).toMatchObject({ ok: true, headers: { Authorization: "Bearer k" } });
+  expect(deciderTarget("http://example.com", "", "sekret-123").ok).toBe(false);
+  expect(deciderTarget("http://example.com", "", undefined)).toEqual({ ok: true, endpoint: "http://example.com/v1/systemone", headers: { "content-type": "application/json" }, model: null });
+  expect(deciderTarget("not a url", "", "k").ok).toBe(false);
+  for (const t of [deciderTarget("http://example.com", "", "sekret-123"), deciderTarget("not a url", "", "sekret-123"), deciderTarget("https://api.typesafe.ai", "", "")]) {
+    expect(t.ok ? "" : t.reason).not.toContain("sekret-123");
+  }
 });

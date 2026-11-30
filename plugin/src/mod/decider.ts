@@ -11,7 +11,7 @@ import { bucketStats, chooseModel } from "./policy.ts";
 import type { PickSource, PolicyPick, PolicyRun } from "./policy.ts";
 
 /** The `decider` section of settings. */
-export type DeciderSettings = { mode: "off" | "shadow" | "decide"; url: string; timeout_ms: number; min_confidence: number;
+export type DeciderSettings = { mode: "off" | "shadow" | "decide"; url: string; model: string; timeout_ms: number; min_confidence: number;
   explore_rate: number; target_pass: number; min_runs: number };
 
 /** What the questions say about the task. Each field is set only when its answer is usable. */
@@ -41,6 +41,53 @@ const SIZES = ["tiny", "small", "medium", "large"];
 const CLARITY = ["vague", "partial", "clear", "exact"];
 const PROMPT_MAX = 4000;
 const HISTORY_MAX = 30;
+
+/** The hosted Jev endpoint, whose key is read from TYPESAFE_API_KEY. */
+export const JEV_HOST = "api.typesafe.ai";
+
+/** Hosts a key may be sent to over plain http. */
+export const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"];
+
+/**
+ * The environment variable that holds the key for an endpoint. A mod can only read literal names, so the two names are
+ * fixed: Jev's host gets TYPESAFE_API_KEY, every other endpoint HAIKREW_DECIDER_KEY.
+ */
+export function keyVar(url: string): "TYPESAFE_API_KEY" | "HAIKREW_DECIDER_KEY" {
+  try {
+    return new URL(url).hostname === JEV_HOST ? "TYPESAFE_API_KEY" : "HAIKREW_DECIDER_KEY";
+  } catch {
+    return "HAIKREW_DECIDER_KEY";
+  }
+}
+
+/** Where and how to ask: the endpoint, its headers and the model to send, or why the decider is not asked. */
+export type DeciderTarget =
+  | { ok: true; endpoint: string; headers: Record<string, string>; model: string | null }
+  | { ok: false; reason: string };
+
+/**
+ * The request target for a decider url, model and key. Refuses to ask Jev without a key, and refuses to send a key over
+ * plain http to any host but loopback. The model defaults to jev-latest for Jev and to none elsewhere. A reason never
+ * contains the key.
+ */
+export function deciderTarget(url: string, model: string, key: string | undefined): DeciderTarget {
+  const base = url.replace(/\/+$/, "");
+  let parsed: URL;
+  try {
+    parsed = new URL(base);
+  } catch {
+    return { ok: false, reason: "decider.url is not a valid URL" };
+  }
+  const k = key?.trim() || undefined;
+  const jev = parsed.hostname === JEV_HOST;
+  if (jev && !k) return { ok: false, reason: "TYPESAFE_API_KEY is not set, so Jev is not asked" };
+  if (k && parsed.protocol === "http:" && !LOOPBACK_HOSTS.includes(parsed.hostname)) {
+    return { ok: false, reason: "the decider key is only sent over https or to a loopback address" };
+  }
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (k) headers.Authorization = `Bearer ${k}`;
+  return { ok: true, endpoint: `${base}/v1/systemone`, headers, model: model.trim() || (jev ? "jev-latest" : null) };
+}
 
 /** The questions asked for every launch. The first three are the decider's original ones; the rest describe the task. */
 const QUESTIONS = {

@@ -61,12 +61,15 @@ export const SCHEMA: Record<string, Section> = {
   decider: {
     title: "Decider",
     help: "Ask a SystemOne-compatible endpoint (the local Clefkit server, Jev or a proxy) which model, effort and review a launch should get. " +
-      "Only launches with no named model and no matching rule are asked. Errors and timeouts leave the launch as the gate would have it.",
+      "Only launches with no named model and no matching rule are asked. Errors and timeouts leave the launch as the gate would have it. " +
+      "The key comes from TYPESAFE_API_KEY for Jev (https://api.typesafe.ai) or HAIKREW_DECIDER_KEY for any other endpoint, read from Claude Code's environment, and is sent only over https or to a loopback address.",
     fields: {
       mode: { label: "Mode", type: "enum", choices: ["off", "shadow", "decide"], default: "off",
         help: "Off: never asked. Shadow: asked and recorded in the ledger, but the launch is not changed. Decide: the confident answer is applied." },
       url: { label: "Endpoint", type: "str", default: "http://127.0.0.1:8790", pattern: "^https?://\\S+$",
         help: "Base URL of the server; HaiKrew posts to <url>/v1/systemone. The task text and a table of past results are sent there." },
+      model: { label: "Model", type: "str", default: "", pattern: "^[A-Za-z0-9._:-]*$",
+        help: "Sent as the request's model field. Jev needs one (jev-1.14.0, jev-latest); empty sends jev-latest to Jev and no model elsewhere." },
       timeout_ms: { label: "Timeout (ms)", type: "int", default: 800, min: 100, max: 10000,
         help: "How long a launch waits for the answer before going ahead without it." },
       min_confidence: { label: "Minimum confidence", type: "num", default: 0.6, min: 0, max: 1,

@@ -122,6 +122,8 @@ When a finished agent changes files, it gets a tier and the main conversation ge
 - It sends the first 4000 characters of the task, the `HAIKREW` tag, the session folder's name and a table of past results to `<url>/v1/systemone`. Errors and timeouts leave the launch as the gate set it.
 - While the mode is on, `<url>/health` is checked. A failed check shows a warning on the Decider settings card.
 
+Jev: set `decider.url` to `https://api.typesafe.ai` and optionally `decider.model` (for example `jev-1.14.0`; empty sends `jev-latest`). Put `TYPESAFE_API_KEY` in Claude Code's environment, and start with `shadow` mode. The key variable names are fixed, because a mod can only read the variables it names. `HAIKREW_DECIDER_KEY` serves any other hosted System One endpoint. The key is sent only over https or to a loopback address, and never appears in the ledger or in a message.
+
 ### Late failures
 
 - A run that passed is flagged `late_fail` when, within `ledger.late_fail_days` (5), a later commit in the same repo touches one of its files and its message says fix, revert, bug, broke or regress.
@@ -152,6 +154,7 @@ Settings are stored in the mod's store and apply to every session. Edit them in 
 | `gate.instructions` | empty | Extra prompt text for matching subagents, as `<selectors>: <text>`. |
 | `decider.mode` | `off` | `off`, `shadow` (record only) or `decide` (apply a confident pick). |
 | `decider.url` | `http://127.0.0.1:8790` | Base URL of the decision endpoint. |
+| `decider.model` | empty | Model sent in the request. Jev needs one; empty sends `jev-latest` to Jev and none elsewhere. |
 | `review.enabled` | `true` | Give each finished agent that changed files a review tier. |
 | `review.light_reviewer` | `checker` | `checker` (haiku-checker) or `inline` (the main model glances). |
 | `review.light_lines` | `60` | Light reviews need fewer changed lines than this. |
@@ -216,6 +219,7 @@ The `clefkit` entry uses a `git-subdir` source with path `plugin`. That install 
 - **No band, or no pane.** The band is desktop-only and needs `band.show`. The terminal shows the three-tab pane.
 - **Insights says late-failure detection is off.** Run `haikrew late-failures` from a terminal. It needs at least one ledger store file, which exists once a subagent has finished, and git in the repo.
 - **The Settings card warns about the decider.** The endpoint at `decider.url` did not answer `<url>/health`. Start the backend.
+- **The Settings card says `Decider not asked: TYPESAFE_API_KEY is not set`.** `decider.url` is Jev, and Claude Code's environment has no `TYPESAFE_API_KEY`. Set it and restart Claude Code. A 401 or 403 from the endpoint shows as `the endpoint refused the key`; the decider is then not asked again until `decider.url` changes or Claude Code restarts.
 
 Known limits:
 

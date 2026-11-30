@@ -9,7 +9,7 @@
 import { isObject } from "../src/mod/api.ts";
 import { settingsFrom } from "../src/mod/config.ts";
 import type { Api } from "../src/mod/api.ts";
-import { decideSpawn, decisionFor, historyFrom, noteDecision, wasExplored } from "../src/mod/decider.ts";
+import { decideSpawn, decisionFor, deciderTarget, historyFrom, keyVar, noteDecision, wasExplored } from "../src/mod/decider.ts";
 import type { DecisionRecord, DeciderSettings } from "../src/mod/decider.ts";
 import { tag as promptTag } from "../src/mod/select.ts";
 import { effortFor, gate, resolveModel } from "../src/mod/gate.ts";
@@ -32,7 +32,7 @@ import { registerPane } from "../src/mod/pane.ts";
 import { delegationNote, withLeadNote, withNote } from "../src/mod/delegate.ts";
 import type { DelegateSettings } from "../src/mod/delegate.ts";
 import { ledgerLock } from "../src/mod/serial.ts";
-import { checkHealth, healthLine } from "../src/mod/health.ts";
+import { checkHealth, forgetRejectedUnless, healthLine, noteRejected, setKeyProblem } from "../src/mod/health.ts";
 import { flagLate, mergeLate, repoOf } from "../src/mod/late.ts";
 import type { LateFields, RunGit } from "../src/mod/late.ts";
 import { applyLateFile, parseLateFile, setLateOff } from "../src/mod/late-file.ts";
@@ -276,16 +276,32 @@ export function register(on) {
   registerAgentTools(on, "haikrew");
 }
 
+/**
+ * The decider's key from Claude Code's environment. Each name is read by a literal, since a mod reads only named
+ * variables; undefined when it cannot be read.
+ */
+async function deciderKey($: Api, url: string): Promise<string | undefined> {
+  try {
+    return keyVar(url) === "TYPESAFE_API_KEY" ? await $.env.get("TYPESAFE_API_KEY") : await $.env.get("HAIKREW_DECIDER_KEY");
+  } catch {
+    return undefined;
+  }
+}
+
 /** Asks the decider endpoint about a spawn the gate left to its default; null on any failure or when it does not apply. */
 async function decide($: Api, dcfg: DeciderSettings, gateCfg: GateSettings, e: Record<string, unknown>, choice: Choice, cwd: string) {
   try {
+    const target = deciderTarget(dcfg.url, dcfg.model ?? "", await deciderKey($, dcfg.url));
+    if (!target.ok) return null;
     const state = readState(await $.store.get("ledger"));
     const history = historyFrom(summary(state).by_key);
     const deps = {
       ask: async (body: Record<string, unknown>) => {
-        const r = await $.http.fetch(`${dcfg.url.replace(/\/+$/, "")}/v1/systemone`, {
-          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+        const r = await $.http.fetch(target.endpoint, {
+          method: "POST", headers: target.headers,
+          body: JSON.stringify(target.model ? { ...body, model: target.model } : body),
         });
+        if (r.status === 401 || r.status === 403) noteRejected(r.status, dcfg.url);
         if (!r.ok) throw new Error(`http ${r.status}`);
         try { return JSON.parse(r.text); } catch { return null; }
       },
@@ -386,6 +402,14 @@ async function lateFailures($: Api, cfg: Settings): Promise<void> {
 async function deciderHealth($: Api, dcfg: DeciderSettings): Promise<void> {
   if (dcfg.mode === "off") return;
   try {
+    const target = deciderTarget(dcfg.url, dcfg.model ?? "", await deciderKey($, dcfg.url));
+    if (!target.ok) {
+      setKeyProblem(target.reason);
+      $.ui.invalidate("ui.render");
+      return;
+    }
+    setKeyProblem("");
+    forgetRejectedUnless(dcfg.url);
     const get = (url: string, ms: number) => Promise.race([
       $.http.fetch(url).then((r) => r.ok),
       new Promise<boolean>((resolve) => { $.clock.after(ms, () => resolve(false)); }),
