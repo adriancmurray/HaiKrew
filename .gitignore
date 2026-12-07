@@ -4,3 +4,4 @@ tsconfig.json
 .claude/worktrees/
 bench/runs/
 node_modules/
+node_modules
