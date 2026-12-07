@@ -186,7 +186,8 @@ function actions($: Api): Actions {
 /** The installed version, read once from this plugin's own plugin.json; "" when it cannot be read. */
 let installedVersion: string | null = null;
 async function installedOf($: Api): Promise<string> {
-  if (installedVersion === null) installedVersion = versionOf(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`).catch(() => ""));
+  const root = $.plugin.root;
+  if (installedVersion === null) installedVersion = versionOf(await $.fs.read(`${root}/.claude-plugin/plugin.json`).catch(() => ""));
   return installedVersion;
 }
 
@@ -350,10 +351,11 @@ async function sessionUsage($: Api): Promise<Record<string, any>> {
 
 /** The host calls the dagr export needs, built here: `$` is never handed to another file. */
 function dagrHost($: Api): DagrIo {
+  const root = $.plugin.root;
   return {
     after: (ms, fn) => $.clock.after(ms, fn),
     run: (argv, opts) => $.process.run(argv, opts),
-    root: String($.plugin.root),
+    root: String(root),
   };
 }
 

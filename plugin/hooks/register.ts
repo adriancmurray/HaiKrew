@@ -211,13 +211,14 @@ export function register(on) {
     const cwd = type ? await sessionCwd($) : "";
     // The launcher rewrite comes first, so the guards and the claim judge the command that actually runs.
     const command = String(e.command || "");
-    const rewritten = rewriteLauncher(command, $.plugin.root);
+    const root = $.plugin.root;
+    const rewritten = rewriteLauncher(command, root);
     const call = rewritten === command ? e : { ...e, command: rewritten };
     const ready = await nodeReadyNow($);
     // The guards decide first (each with a next that passes), so a command they refuse claims nothing.
     const guarded = hookGuard(cfg.checks as unknown as ChecksSettings, call, () => null)
       ?? readOnlyGuard(cfg.guards as unknown as GuardsSettings, type, call, cwd, () => null)
-      ?? squeeze(cfg.squeeze as unknown as SqueezeSettings, call, $.plugin.root, () => null, {
+      ?? squeeze(cfg.squeeze as unknown as SqueezeSettings, call, root, () => null, {
         ready,
         pause: () => showOnce(squeezeNotice, () => $.ui.toast(SQUEEZE_PAUSED_TEXT)),
       });
@@ -289,10 +290,11 @@ export function register(on) {
 
 /** The host calls the dagr export needs, as closures: `$` itself and `$.process` (CLI only) are never passed as values. */
 function dagrIo($: Api): DagrIo {
+  const root = $.plugin.root;
   return {
     after: (ms, fn) => $.clock.after(ms, fn),
     run: (argv, opts) => $.process.run(argv, opts),
-    root: String($.plugin.root),
+    root: String(root),
   };
 }
 
@@ -356,7 +358,9 @@ async function repoSnapshot($: Api, cwd: string): Promise<RepoSnapshot | null> {
 async function unattributedAtStop($: Api, id: string): Promise<string[]> {
   const snap = takeSnapshot(id);
   if (!snap) return [];
-  const now = await bounded<Set<string> | null>($, gitOf($)(STATUS_ARGV, snap.root).then(porcelainPaths), null);
+  const git = gitOf($);
+  const work = git(STATUS_ARGV, snap.root).then(porcelainPaths);
+  const now = await bounded($, work, null as Set<string> | null);
   return now ? unattributedChanges(snap.root, snap.paths, now, attributedPaths(Date.now())) : [];
 }
 
@@ -365,7 +369,8 @@ async function unattributedAtStop($: Api, id: string): Promise<string[]> {
  * root; each absolute path under that root is made relative to it, so a path under a symlinked root is left out of files_by.
  */
 async function locateFiles($: Api, by: { edit: string[]; shell: string[] }): Promise<LateFields & { files_by: { edit: string[]; shell: string[] } }> {
-  const all: LateFields = (await bounded<LateFields | null>($, repoOf([...by.edit, ...by.shell], gitOf($)), null)) ?? {};
+  const git = gitOf($);
+  const all: LateFields = (await bounded($, repoOf([...by.edit, ...by.shell], git), null as LateFields | null)) ?? {};
   const root = all.repo ? `${all.repo}/` : "";
   const relative = (paths: string[]): string[] => paths.filter((p) => root && p.startsWith(root)).map((p) => p.slice(root.length));
   return { ...all, files_by: { edit: relative(by.edit), shell: relative(by.shell) } };
@@ -489,7 +494,8 @@ function transcriptIo($: Api): TranscriptIo {
   return {
     read: (path) => $.fs.read(path),
     digest: async (path) => {
-      const argv = ["node", `${$.plugin.root}/scripts/haikrew.mjs`, "digest", path];
+      const root = $.plugin.root;
+      const argv = ["node", `${root}/scripts/haikrew.mjs`, "digest", path];
       const r = await $.process.run(argv, { timeoutMs: DIGEST_TIMEOUT_MS });
       if (r.exitCode !== 0) throw new Error(`haikrew digest exited ${r.exitCode}`);
       return r.stdout;

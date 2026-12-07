@@ -199,10 +199,11 @@ export function packetFor(packets: unknown, agent: string): string {
 
 /** The host calls the dagr export needs, built here: `$` is never handed to another file. */
 function dagrHost($: Api): DagrIo {
+  const root = $.plugin.root;
   return {
     after: (ms, fn) => $.clock.after(ms, fn),
     run: (argv, opts) => $.process.run(argv, opts),
-    root: String($.plugin.root),
+    root: String(root),
   };
 }
 
