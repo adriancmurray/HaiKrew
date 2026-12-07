@@ -54,7 +54,7 @@ claude --plugin-dir /path/to/HaiKrew/plugin
 /plugin marketplace update haikrew
 ```
 
-Then restart Claude Code. From a terminal, `claude plugin update haikrew@haikrew` does the same. The pane's Update button runs that command when you press it.
+Then restart Claude Code. From a terminal, `claude plugin update haikrew@haikrew` does the same.
 
 ## Quick start
 
@@ -131,8 +131,8 @@ When a finished agent changes files, it gets a tier and the main conversation ge
 ### Update notice
 
 - At most once every 6 hours, at session start, on the sky timer or on the first pane render, the mod reads `version` from `plugin.json` on GitHub. That is one request; nothing is sent.
-- When a newer version exists, the pane shows a strip with an Update button, and the main agent says so in a speech bubble in the band.
-- The button runs `claude plugin update haikrew@haikrew` when pressed, then asks for a restart. Turn the check off with `pane.update_check`.
+- When a newer version exists, the pane shows a strip telling you to update HaiKrew from Claude's Plugins settings, and the main agent says so in a speech bubble in the band. The mod runs nothing to update itself.
+- Turn the check off with `pane.update_check`.
 
 ## Settings
 

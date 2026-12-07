@@ -28,7 +28,7 @@ import { applyDefects, countDefects } from "../src/mod/checker.ts";
 import { checkerBucket, sizeOf } from "../src/mod/outcomes.ts";
 import { reviewPlan } from "../src/mod/review.ts";
 import type { ReviewSettings } from "../src/mod/review.ts";
-import { registerPane } from "../src/mod/pane.ts";
+import { paneBand, paneClose, paneCommand, panePage, paneStart } from "../src/mod/pane.ts";
 import { delegationNote, withLeadNote, withNote } from "../src/mod/delegate.ts";
 import type { DelegateSettings } from "../src/mod/delegate.ts";
 import { ledgerLock } from "../src/mod/serial.ts";
@@ -38,7 +38,8 @@ import type { LateFields, RunGit } from "../src/mod/late.ts";
 import { applyLateFile, parseLateFile, setLateOff } from "../src/mod/late-file.ts";
 import { homeOf } from "../src/mod/home.ts";
 import { ENV_FILE_NAME, SQUEEZE_PAUSED_TEXT, nodeReady, parseEnv, showOnce } from "../src/mod/node-env.ts";
-import { dagrIo, registerAgentTools } from "../src/mod/agents.ts";
+import { agentAddRule, agentBoard, agentRecordVerdict, agentRemoveRule, agentReviewPacket, agentSetSetting, agentStatus } from "../src/mod/agents.ts";
+import type { DagrIo } from "../src/mod/dagr-wire.ts";
 import { dagrActive, dagrActivity, dagrCheckerVerdict, dagrSpawn, dagrStop } from "../src/mod/dagr-run.ts";
 import { dagrEnsure, dagrWire } from "../src/mod/dagr-wire.ts";
 import { bashPaths, checkWrite, claimBook, claimSpawn, editPaths, logConflicts, stopAgent } from "../src/mod/claims.ts";
@@ -272,8 +273,27 @@ export function register(on) {
     return next(e);
   });
 
-  registerPane(on);
-  registerAgentTools(on, "haikrew");
+  on("session.start", paneStart);
+  on("command.run", { command: "haikrew" }, paneCommand);
+  on("ui.close", paneClose);
+  on("ui.render", { component: "AbovePrompt" }, paneBand);
+  on("ui.render", { component: "Pane" }, panePage);
+  on("tool.call", { tool: "mcp__haikrew__status" }, agentStatus);
+  on("tool.call", { tool: "mcp__haikrew__set_setting" }, agentSetSetting);
+  on("tool.call", { tool: "mcp__haikrew__add_rule" }, agentAddRule);
+  on("tool.call", { tool: "mcp__haikrew__remove_rule" }, agentRemoveRule);
+  on("tool.call", { tool: "mcp__haikrew__review_packet" }, agentReviewPacket);
+  on("tool.call", { tool: "mcp__haikrew__record_verdict" }, agentRecordVerdict);
+  on("tool.call", { tool: "mcp__haikrew__board" }, agentBoard);
+}
+
+/** The host calls the dagr export needs, as closures: `$` itself and `$.process` (CLI only) are never passed as values. */
+function dagrIo($: Api): DagrIo {
+  return {
+    after: (ms, fn) => $.clock.after(ms, fn),
+    run: (argv, opts) => $.process.run(argv, opts),
+    root: String($.plugin.root),
+  };
 }
 
 /** Asks the decider endpoint about a spawn the gate left to its default; null on any failure or when it does not apply. */

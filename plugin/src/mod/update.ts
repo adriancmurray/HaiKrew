@@ -1,12 +1,11 @@
 /**
  * Update check: at most every 6 hours, read the plugin version from the repo's plugin.json on GitHub and keep it, so the
- * pane can say when a newer HaiKrew exists. The fetch, the stored record and the clock come in as arguments; `runUpdate`
- * takes the command runner the same way. State is module memory (the in-flight check only).
+ * pane can say when a newer HaiKrew exists. The fetch, the stored record and the clock come in as arguments. State is
+ * module memory (the in-flight check only).
  */
 export const UPDATE_URL = "https://raw.githubusercontent.com/adriancmurray/HaiKrew/main/plugin/.claude-plugin/plugin.json";
 export const UPDATE_EVERY_MS = 6 * 3600 * 1000;
 export const UPDATE_TIMEOUT_MS = 5000;
-export const UPDATE_COMMAND = ["claude", "plugin", "update", "haikrew@haikrew"];
 
 /** The last check: the newest version seen and the time it was read. */
 export type UpdateRecord = { latest: string; checkedAt: number };
@@ -18,9 +17,6 @@ export type UpdateIo = {
   save(r: UpdateRecord): Promise<void>;
   get(url: string, timeoutMs: number): Promise<string>;
 };
-
-/** What a finished command reported. */
-export type RunResult = { exitCode: number; stdout: string; stderr: string };
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-dev\.(\d+))?$/;
 
@@ -105,23 +101,5 @@ export function availableUpdate(installed: string, record: UpdateRecord | null):
   return record && newer(installed, record.latest) ? record.latest : "";
 }
 
-const firstLine = (text: string): string => text.split("\n").map((line) => line.trim()).find(Boolean) ?? "";
-
-/** The line to show after `claude plugin update` finished: success, the first line of its error, or a fallback. */
-export function updateOutcome(result: RunResult | Error, latest: string): string {
-  if (result instanceof Error) return firstLine(result.message) || "claude plugin update failed";
-  if (result.exitCode === 0) return `Updated. Restart Claude to use ${latest}.`;
-  return firstLine(result.stderr) || firstLine(result.stdout) || `claude plugin update failed (exit ${result.exitCode})`;
-}
-
-/** Run the plugin update through `run` and return the line to show; a throw is reported like a failed run. */
-export async function runUpdate(run: (argv: string[]) => Promise<RunResult>, latest: string): Promise<string> {
-  try {
-    return updateOutcome(await run(UPDATE_COMMAND), latest);
-  } catch (e) {
-    return updateOutcome(e instanceof Error ? e : new Error(String(e)), latest);
-  }
-}
-
-/** What the pane says where `$.process` (CLI only) is missing and the update cannot run from a button. */
-export const MANUAL_UPDATE = "Update from Claude: /plugin marketplace update haikrew, then restart. Or in a terminal: claude plugin update haikrew@haikrew";
+/** The notice the pane shows when a newer release exists: updates are made from Claude's Plugins settings. */
+export const UPDATE_NOTICE = "Update HaiKrew from Claude's Plugins settings.";

@@ -50,10 +50,10 @@ function isOneOf<T extends string>(v: unknown, list: readonly T[]): v is T {
   return (list as readonly unknown[]).includes(v);
 }
 
-function listField(doc: Obj, key: string, add: Add): unknown[] {
-  const value = doc[key];
+function listField(doc: Obj, field: string, add: Add): unknown[] {
+  const value = doc[field];
   if (Array.isArray(value)) return value;
-  add(key, "must be an array");
+  add(field, "must be an array");
   return [];
 }
 
@@ -62,8 +62,8 @@ function checkHeader(doc: Obj, add: Add): void {
   if (!isObj(doc.run)) {
     add("run", "must be an object");
   } else {
-    for (const key of ["id", "title", "started_at"]) {
-      if (typeof doc.run[key] !== "string") add(`run.${key}`, "must be a string");
+    for (const field of ["id", "title", "started_at"]) {
+      if (typeof doc.run[field] !== "string") add(`run.${field}`, "must be a string");
     }
   }
   if (!isIso(doc.generated_at)) add("generated_at", "must be an ISO timestamp");

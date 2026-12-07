@@ -6,8 +6,8 @@ import { crewBand, desktopView, updateStrip } from "../../src/mod/pane-home.ts";
 import { anchorAnimations } from "../../src/mod/svg.ts";
 import { defaults } from "../../src/schema.ts";
 import type { Settings } from "../../src/schema.ts";
+import { UPDATE_NOTICE } from "../../src/mod/update.ts";
 import { readState } from "../../src/mod/ledger.ts";
-import { view } from "../../src/mod/ui.ts";
 import type { Actions, Ui } from "../../src/mod/ui.ts";
 
 const LIMIT = 131072;
@@ -57,52 +57,27 @@ test("with the bubble, drawings stay under the host's limit once anchored and th
   expect(bad).toEqual([]);
 });
 
-test("the band offers the update on the bubble and on the main agent, only when an update is available", () => {
-  view.updateNote = "";
-  const run: string[] = [];
+test("the band shows the update notice on the bubble, only when an update is available", () => {
   const base = { band: band("city"), messages: {}, now: NOW, open: () => null, openAgent: () => null };
   const plain = all(crewBand(UI, crew(2), 131, true, base));
-  expect(plain.some((e) => e.key === "band-update" || e.key === "band-update-now")).toBe(false);
-  const els = all(crewBand(UI, crew(2), 131, true, { ...base, update: { latest: "0.6.9", run: () => run.push("ran") } }));
+  expect(plain.some((e) => e.key === "band-update")).toBe(false);
+  const els = all(crewBand(UI, crew(2), 131, true, { ...base, update: { latest: "0.6.9" } }));
   expect(els.some((e) => e.key === "band-update")).toBe(true);
-  expect(els.some((e) => e.children === "Update to 0.6.9")).toBe(true);
-  const buttons = els.filter((e) => e.key === "band-update-now");
-  expect(buttons.length >= 2).toBe(true); // the bubble's card and the main agent's card
-  buttons[0].onPress();
-  expect(run).toEqual(["ran"]);
+  expect(els.some((e) => e.children === `Update to 0.6.9. ${UPDATE_NOTICE}`)).toBe(true);
   // The bots' hover targets never overlap: each starts at or past the end of the one before.
   const targets = els.filter((e) => /^band-(lead|r\d)/.test(String(e.key))).sort((a, b) => a.left - b.left);
   expect(targets.length > 1).toBe(true);
   for (let i = 1; i < targets.length; i++) expect(targets[i].left >= targets[i - 1].left + targets[i - 1].width).toBe(true);
 });
 
-test("the strip shows the release and an Update button that runs the update; the page has it only when newer", () => {
-  view.updateNote = "";
-  const calls: string[] = [];
-  const act = { update: async () => { calls.push("update"); } } as unknown as Actions;
-  const strip = all(updateStrip(UI, act, { latest: "0.6.9", installed: "0.6.8-dev.4" }));
+test("the strip shows the release and where to update it; the page has it only when newer", () => {
+  const act = {} as unknown as Actions;
+  const strip = all(updateStrip(UI, { latest: "0.6.9", installed: "0.6.8-dev.4" }));
   expect(strip.some((e) => e.children === "HaiKrew 0.6.9 is available (you have 0.6.8-dev.4)")).toBe(true);
+  expect(strip.some((e) => e.children === UPDATE_NOTICE)).toBe(true);
   expect(strip.some((e) => String(e.href).endsWith("CHANGELOG.md"))).toBe(true);
-  strip.find((e) => e.key === "update-now")?.onPress();
-  expect(calls).toEqual(["update"]);
-  view.updateNote = "Updated. Restart Claude to use 0.6.9.";
-  const done = all(updateStrip(UI, act, { latest: "0.6.9", installed: "0.6.8-dev.4" }));
-  expect(done.some((e) => e.key === "update-now")).toBe(false);
-  view.updateNote = "";
   const data = { crew: crew(0), settings: defaults(), ledger: readState(undefined), usage: {}, messages: {}, dark: true };
   const page = (update?: { latest: string; installed: string }) => all(desktopView(UI, act, { ...data, update }, null, 80)).some((e) => e.key === "update-strip");
   expect(page({ latest: "0.6.9", installed: "0.6.8" })).toBe(true);
   expect(page()).toBe(false);
-});
-
-test("without $.process (the desktop app) the strip and the bubble card hide the button and give the manual steps", () => {
-  view.updateNote = "";
-  const act = { update: async () => undefined } as unknown as Actions;
-  const strip = all(updateStrip(UI, act, { latest: "0.6.9", installed: "0.6.8", manual: true }));
-  expect(strip.some((e) => e.key === "update-now")).toBe(false);
-  expect(strip.some((e) => String(e.children).startsWith("Update from Claude: /plugin marketplace update haikrew"))).toBe(true);
-  const base = { band: band("city"), messages: {}, now: NOW, open: () => null, openAgent: () => null };
-  const els = all(crewBand(UI, crew(1), 131, true, { ...base, update: { latest: "0.6.9", manual: true, run: () => null } }));
-  expect(els.some((e) => e.key === "band-update-now")).toBe(false);
-  expect(els.some((e) => String(e.children).includes("claude plugin update haikrew@haikrew"))).toBe(true);
 });

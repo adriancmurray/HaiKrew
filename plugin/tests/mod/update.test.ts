@@ -1,7 +1,7 @@
-/** Update check: version order, the plugin.json reader, the 6-hour throttle with a fake GET, and the update runner with a fake command. */
+/** Update check: version order, the plugin.json reader, the 6-hour throttle with a fake GET, and and the notice text. */
 import { expect, test } from "claude-code/testing";
-import { UPDATE_COMMAND, UPDATE_EVERY_MS, availableUpdate, checkUpdate, newer, resetUpdate, runUpdate, updateOutcome, versionOf } from "../../src/mod/update.ts";
-import type { RunResult, UpdateIo, UpdateRecord } from "../../src/mod/update.ts";
+import { UPDATE_EVERY_MS, availableUpdate, checkUpdate, newer, resetUpdate, versionOf } from "../../src/mod/update.ts";
+import type { UpdateIo, UpdateRecord } from "../../src/mod/update.ts";
 
 const HOUR = 3600 * 1000;
 
@@ -92,23 +92,6 @@ test("availableUpdate offers only a newer stored version", () => {
   expect(availableUpdate("0.6.8", { latest: "0.6.9", checkedAt: 0 })).toBe("0.6.9");
   expect(availableUpdate("0.6.9", { latest: "0.6.9", checkedAt: 0 })).toBe("");
   expect(availableUpdate("0.6.8", null)).toBe("");
-});
-
-test("updateOutcome words a success, a failed run, a thrown error and an empty failure", () => {
-  expect(updateOutcome({ exitCode: 0, stdout: "", stderr: "" }, "0.6.9")).toBe("Updated. Restart Claude to use 0.6.9.");
-  expect(updateOutcome({ exitCode: 1, stdout: "out line", stderr: "\n  error: no network\nmore" }, "0.6.9")).toBe("error: no network");
-  expect(updateOutcome({ exitCode: 1, stdout: "\nout line\n", stderr: "" }, "0.6.9")).toBe("out line");
-  expect(updateOutcome({ exitCode: 2, stdout: "", stderr: "" }, "0.6.9")).toBe("claude plugin update failed (exit 2)");
-  expect(updateOutcome(new Error("spawn claude ENOENT\nstack"), "0.6.9")).toBe("spawn claude ENOENT");
-});
-
-test("runUpdate runs the plugin update command and reports its outcome, or a throw", async () => {
-  let argv: string[] = [];
-  const ok = async (a: string[]): Promise<RunResult> => { argv = a; return { exitCode: 0, stdout: "", stderr: "" }; };
-  expect(await runUpdate(ok, "0.6.9")).toBe("Updated. Restart Claude to use 0.6.9.");
-  expect(argv).toEqual(UPDATE_COMMAND);
-  const boom = async (): Promise<RunResult> => { throw new Error("spawn claude ENOENT\nstack"); };
-  expect(await runUpdate(boom, "0.6.9")).toBe("spawn claude ENOENT");
 });
 
 test("a checkedAt in the future does not refetch before 6 real hours pass", async () => {

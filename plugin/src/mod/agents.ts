@@ -197,8 +197,8 @@ export function packetFor(packets: unknown, agent: string): string {
     : `No review packet for "${agent}". No agent has a packet yet.`;
 }
 
-/** The host calls the dagr export needs, as closures: `$` itself and `$.process` (CLI only) are never passed as values. */
-export function dagrIo($: Api): DagrIo {
+/** The host calls the dagr export needs, built here: `$` is never handed to another file. */
+function dagrHost($: Api): DagrIo {
   return {
     after: (ms, fn) => $.clock.after(ms, fn),
     run: (argv, opts) => $.process.run(argv, opts),
@@ -211,7 +211,7 @@ async function dagrReviewed($: Api, observe: (now: number) => void): Promise<voi
   if (!dagrActive()) return;
   try {
     const dagr = settingsFrom(await $.store.get("settings")).dagr;
-    dagrWire(Boolean(dagr.enabled), Number(dagr.debounce_ms), dagrIo($), observe);
+    dagrWire(Boolean(dagr.enabled), Number(dagr.debounce_ms), dagrHost($), observe);
   } catch {
     // The export never costs a tool call its reply.
   }
@@ -384,26 +384,60 @@ async function boardTool(e: Api, $: Api, settings: Settings): Promise<{ deny: st
   return boardDecide($, e, paths, callerId, settings, now);
 }
 
-/** Serve the tools as `mcp__<plugin>__<name>`. pane.ts registers them at session start (one hook per event). */
-export function registerAgentTools(on: (...args: unknown[]) => void, plugin: string): void {
-  for (const spec of AGENT_TOOLS) {
-    on("tool.call", { tool: `mcp__${plugin}__${spec.name}` }, async ($: Api, e: Api) => {
-      const settings = settingsFrom(await $.store.get("settings"));
-      const refusal = allowed(settings, spec.name);
-      if (refusal) return { deny: refusal };
-      if (spec.name === "status") {
-        const working = snapshot([], Date.now()).working;
-        // A tool.call result is text or content blocks, never a bare object: the report goes out as JSON text.
-        return { result: JSON.stringify(statusReport(settings, readState(await $.store.get("ledger")), working), null, 2) };
-      }
-      if (spec.name === "review_packet" || spec.name === "record_verdict") return reviewTool(spec.name, e, $);
-      if (spec.name === "board") return boardTool(e, $, settings);
-      const reply = answer(spec.name, e, settings);
-      if (!reply.ok) return { deny: reply.reason };
-      await $.store.set("settings", reply.settings);
-      $.ui.toast(`HaiKrew: an agent ${reply.change}`);
-      $.ui.invalidate("ui.render");
-      return { result: `Done: ${reply.change}.` };
-    });
+/**
+ * Answers one agent tool call: refused when agent control says no, else the tool's own answer. hooks/register.ts
+ * registers each tool's hook under its `mcp__haikrew__<name>` filter.
+ */
+async function serveTool($: Api, e: Api, name: string): Promise<{ deny: string } | { result: string }> {
+  const settings = settingsFrom(await $.store.get("settings"));
+  const refusal = allowed(settings, name);
+  if (refusal) return { deny: refusal };
+  if (name === "status") {
+    const working = snapshot([], Date.now()).working;
+    // A tool.call result is text or content blocks, never a bare object: the report goes out as JSON text.
+    return { result: JSON.stringify(statusReport(settings, readState(await $.store.get("ledger")), working), null, 2) };
   }
+  if (name === "review_packet" || name === "record_verdict") return reviewTool(name, e, $);
+  if (name === "board") return boardTool(e, $, settings);
+  const reply = answer(name, e, settings);
+  if (!reply.ok) return { deny: reply.reason };
+  await $.store.set("settings", reply.settings);
+  $.ui.toast(`HaiKrew: an agent ${reply.change}`);
+  $.ui.invalidate("ui.render");
+  return { result: `Done: ${reply.change}.` };
+}
+
+/** The `status` tool: the gate, rules, settings, working agents and ledger. */
+export async function agentStatus($: Api, e: Api): Promise<unknown> {
+  return serveTool($, e, "status");
+}
+
+/** The `set_setting` tool. */
+export async function agentSetSetting($: Api, e: Api): Promise<unknown> {
+  return serveTool($, e, "set_setting");
+}
+
+/** The `add_rule` tool. */
+export async function agentAddRule($: Api, e: Api): Promise<unknown> {
+  return serveTool($, e, "add_rule");
+}
+
+/** The `remove_rule` tool. */
+export async function agentRemoveRule($: Api, e: Api): Promise<unknown> {
+  return serveTool($, e, "remove_rule");
+}
+
+/** The `review_packet` tool. */
+export async function agentReviewPacket($: Api, e: Api): Promise<unknown> {
+  return serveTool($, e, "review_packet");
+}
+
+/** The `record_verdict` tool. */
+export async function agentRecordVerdict($: Api, e: Api): Promise<unknown> {
+  return serveTool($, e, "record_verdict");
+}
+
+/** The `board` tool. */
+export async function agentBoard($: Api, e: Api): Promise<unknown> {
+  return serveTool($, e, "board");
 }

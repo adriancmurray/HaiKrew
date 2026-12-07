@@ -19,7 +19,7 @@ import { settingsSection } from "./pane-settings.ts";
 import { tokensTab } from "./pane-tokens.ts";
 import type { Usage } from "./pane-tokens.ts";
 import { title } from "./rules.ts";
-import { MANUAL_UPDATE } from "./update.ts";
+import { UPDATE_NOTICE } from "./update.ts";
 import { bannerSvg } from "./sprites.ts";
 import { anchorAnimations, gauges, inkFor, table } from "./svg.ts";
 import type { Ink } from "./svg.ts";
@@ -34,21 +34,19 @@ export type HomeData = {
   /** Whether the app's theme is dark, as far as its theme setting says. */
   dark: boolean;
   /** A newer release than the installed one, when there is one and the check is on. */
-  update?: { latest: string; installed: string; manual?: boolean };
+  update?: { latest: string; installed: string };
 };
 
 const NOTES_URL = "https://github.com/adriancmurray/HaiKrew/blob/main/CHANGELOG.md";
 
-/** The strip at the top of the home page: a newer release, its notes link, and the Update button (gone once updated). */
-export function updateStrip(ui: Ui, act: Actions, u: { latest: string; installed: string; manual?: boolean }): unknown {
-  const done = view.updateNote.startsWith("Updated.");
+/** The strip at the top of the home page: a newer release, where to update it, and its notes link. */
+export function updateStrip(ui: Ui, u: { latest: string; installed: string }): unknown {
   return vcol(ui, { key: "update-strip", borderStyle: "round", borderColor: C.accent, paddingX: 2 }, [
     textAndControls(ui, [
-      txt(ui, { bold: true, wrap: "wrap" }, view.updateNote || `HaiKrew ${u.latest} is available (you have ${u.installed})`),
-      u.manual ? txt(ui, { dimColor: true, wrap: "wrap" }, MANUAL_UPDATE) : null,
-      view.updateNote ? null : ui.Link({ href: NOTES_URL, label: "Release notes" }),
-    ], [done || u.manual ? null : ui.Button({ key: "update-now", label: view.updating ? "Updating…" : "Update", variant: "primary",
-      onPress: () => (view.updating ? undefined : act.update()) })]),
+      txt(ui, { bold: true, wrap: "wrap" }, `HaiKrew ${u.latest} is available (you have ${u.installed})`),
+      txt(ui, { dimColor: true, wrap: "wrap" }, UPDATE_NOTICE),
+      ui.Link({ href: NOTES_URL, label: "Release notes" }),
+    ], []),
   ]);
 }
 
@@ -66,7 +64,7 @@ export function desktopView(ui: Ui, act: Actions, data: HomeData, gate: unknown,
   const frame: CardFrame = { cols: cols - CARD_INSET };
   const colours = familyColours(data.settings.band);
   return vcol(ui, { width: cols }, [
-    data.update ? vcol(ui, { paddingX: 2, paddingTop: 1 }, [updateStrip(ui, act, data.update)]) : null,
+    data.update ? vcol(ui, { paddingX: 2, paddingTop: 1 }, [updateStrip(ui, data.update)]) : null,
     ui.Svg({ source: bannerSvg(full, ink), alt: "HaiKrew", width: full, height: Math.round((full * 22) / bannerCols) }),
     vcol(ui, { paddingX: 2, paddingBottom: 1, rowGap: 2 }, [
       gate,
@@ -87,7 +85,7 @@ export type BandOpts = {
   /** Opens a subagent's transcript in HaiKrew's agent pane. */
   openAgent: (row: Row) => unknown;
   /** A newer release: the main agent says so in a speech bubble; hovering the bubble or the main agent offers the update. */
-  update?: { latest: string; run: () => unknown; manual?: boolean };
+  update?: { latest: string };
 };
 
 // ponytail: desktop rows measured at about 27 px; a different font size shifts where the hover targets sit.
@@ -142,7 +140,6 @@ export function crewBand(ui: Ui, crew: Crew, cols: number, dark: boolean, opts: 
           // The transcript button comes first, as a small icon, so a long first line can never push it out of the card.
           hrow(ui, { columnGap: 1, alignItems: "center" }, [
             row ? ui.Button({ key: `band-transcript-${spot.id}`, label: "≡", variant: "secondary", onPress: () => opts.openAgent(row) }) : null,
-            spot.id === "lead" && opts.update ? updateButton(ui, opts.update) : null,
             hrow(ui, { flexShrink: 1 }, [txt(ui, { bold: true, wrap: "truncate-end" }, lines[0])]),
           ].filter((x) => x !== null)),
           txt(ui, { dimColor: true, wrap: "truncate-end" }, lines[1]),
@@ -164,25 +161,17 @@ export function crewBand(ui: Ui, crew: Crew, cols: number, dark: boolean, opts: 
   return ui.Box({ key: "crew-band", flexDirection: "column", height: rows, overflow: "hidden", children: [svg, ...targets, opener, ...(more ? [more] : []), ...(alert ? [alert] : [])] });
 }
 
-/** The Update button of the band's cards: gone once the update has run. */
-function updateButton(ui: Ui, u: { latest: string; run: () => unknown; manual?: boolean }): unknown {
-  if (u.manual || view.updateNote.startsWith("Updated.")) return null;
-  return ui.Button({ key: "band-update-now", label: view.updating ? "Updating…" : "Update", variant: "primary",
-    onPress: () => (view.updating ? undefined : u.run()) });
-}
-
 /**
  * The hover target over the update bubble (scene pixels `b`, on the band's top rows, clear of every bot's target).
- * Its card covers the bubble and says which release is out, with the Update button until it has run (then the outcome).
+ * Its card says which release is out and where to update it.
  */
-function updateBubble(ui: Ui, dark: boolean, u: { latest: string; run: () => unknown; manual?: boolean }, b: { x: number; w: number }, toCol: (x: number) => number): unknown {
+function updateBubble(ui: Ui, dark: boolean, u: { latest: string }, b: { x: number; w: number }, toCol: (x: number) => number): unknown {
   const left = toCol(b.x), width = Math.max(2, toCol(b.x + b.w) - left + 1);
   return ui.Box({ key: "band-update", position: "absolute", left, top: 0, width, height: 1, children: [
     ui.Box({ position: "absolute", top: 0, left: 0, display: "none", hover: { display: "flex" }, flexDirection: "row", columnGap: 1,
       alignItems: "center", paddingX: 1, backgroundColor: dark ? "#2b2a27" : "#f1efe8", children: [
-        txt(ui, { bold: true, wrap: "wrap" }, view.updateNote || (u.manual ? `Update to ${u.latest}. ${MANUAL_UPDATE}` : `Update to ${u.latest}`)),
-        updateButton(ui, u),
-      ].filter((x) => x !== null) }),
+        txt(ui, { bold: true, wrap: "wrap" }, `Update to ${u.latest}. ${UPDATE_NOTICE}`),
+      ] }),
   ] });
 }
 

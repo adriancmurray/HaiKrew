@@ -2,7 +2,7 @@
 import { expect, test } from "claude-code/testing";
 import { addDecision, appendConflicts, ARCHIVE_KEY, decisionTextError, limitOf, queryText, readConflicts, readRepo, scopeRows, statusText, summaryText } from "../../src/mod/board.ts";
 import { claimSpawn, liveClaims, newBook, stopAgent } from "../../src/mod/claims.ts";
-import { allowed, registerAgentTools } from "../../src/mod/agents.ts";
+import { agentBoard, allowed } from "../../src/mod/agents.ts";
 import { settingsFrom } from "../../src/mod/config.ts";
 import type { Decision, LiveClaim, RowLike, RunLike, Store, SummaryInput } from "../../src/mod/board.ts";
 import type { Conflict } from "../../src/mod/claims.ts";
@@ -165,15 +165,6 @@ test("a claim whose holder stopped inside the grace window is still on the board
   expect(liveClaims(book, "/r", settings).length).toBe(0);
 });
 
-/** The `board` handler as the registry hands it to the host: captured from registerAgentTools. */
-function boardHandler(): (api: unknown, e: Record<string, unknown>) => Promise<{ result?: string; deny?: string }> {
-  const handlers = new Map<string, (api: unknown, e: Record<string, unknown>) => Promise<{ result?: string; deny?: string }>>();
-  registerAgentTools((event: unknown, filter: unknown, fn: never) => {
-    if (event === "tool.call") handlers.set((filter as { tool: string }).tool, fn);
-  }, "haikrew");
-  return handlers.get("mcp__haikrew__board") as never;
-}
-
 /** A mod API whose git answers for folders under /r only, as a repo rooted at /r. */
 function gitApi() {
   const store = memStore();
@@ -184,7 +175,7 @@ function gitApi() {
 }
 
 test("the registered board tool decides then queries, with agent control off", async () => {
-  const board = boardHandler();
+  const board = agentBoard;
   const $ = gitApi();
   expect(allowed(settingsFrom(undefined), "board")).toBeNull();
   const ok = await board($, { tool: "mcp__haikrew__board", action: "decide", text: "keep the parser in sync", paths: ["/r/p.ts"] });
@@ -194,7 +185,7 @@ test("the registered board tool decides then queries, with agent control off", a
 });
 
 test("the board tool finds the repo of a path whose folder does not exist yet, and names paths in no repo", async () => {
-  const board = boardHandler();
+  const board = agentBoard;
   const $ = gitApi();
   const made = await board($, { action: "decide", text: "new folder", paths: ["/r/new/dir/x.ts"] });
   expect(made.result).toBe("Recorded D1.");

@@ -11,7 +11,8 @@ import type { Crew, LiveAgent } from "./crew.ts";
 import { mergeRescanned, readState, rescanRun, tokenTotals } from "./ledger.ts";
 import { homeOf } from "./select.ts";
 import type { LedgerState, Run } from "./ledger.ts";
-import { AGENT_TOOLS, allowed, dagrIo } from "./agents.ts";
+import { AGENT_TOOLS, allowed } from "./agents.ts";
+import type { DagrIo } from "./dagr-wire.ts";
 import { dagrActive, dagrLiveStatus } from "./dagr-run.ts";
 import { dagrSession, dagrStart, dagrWire, sessionIdOf } from "./dagr-wire.ts";
 import { SCENE_KEY } from "./pane-crew.ts";
@@ -21,12 +22,12 @@ import { crewBand, desktopView, latestLine, terminalHome, updateStrip } from "./
 import { ledgerTab } from "./pane-ledger.ts";
 import { settingsTab } from "./pane-settings.ts";
 import { packCells, scene, SCENE_ROWS } from "./sprites.ts";
-import { availableUpdate, checkUpdate, recordOf, runUpdate, versionOf } from "./update.ts";
+import { availableUpdate, checkUpdate, recordOf, versionOf } from "./update.ts";
 import { C, hrow, onOff, TABS, txt, vcol, view } from "./ui.ts";
 import type { Actions, Ui } from "./ui.ts";
 
 /** The pane id and command name: "haikrew", or another name a development copy registers under. */
-let PANE = "haikrew";
+const PANE = "haikrew";
 const TICK_MS = 250;
 /** Off the terminal the scene animates itself; the timer only refreshes the roster's times and last tools. */
 const DESKTOP_TICK_MS = 2000;
@@ -39,108 +40,107 @@ const SKY_TICK_MS = 15 * 60 * 1000;
 let stopTimer: (() => void) | null = null;
 type Api = Record<string, any>;
 
-/** Claude Code calls this once when the mod loads. Adds the /haikrew command (or `/<name>`) at session start and draws its pane. */
-export function registerPane(on: (...args: unknown[]) => void, name = "haikrew"): void {
-  PANE = name;
-  on("session.start", async ($: Api, e: Api, next: (e: Api) => unknown) => {
-    try {
-      await $.command.register({ name: PANE, description: "Open the HaiKrew pane: crew, settings, ledger, token use" });
-    } catch {
-      // The pane still opens through the command.run hook when registration is refused.
-    }
-    const reply = await next(e);
-    void repairLedger($);
-    // The band has no redraw timer; this slow one lets an idle sky move on (dusk to night) and the moon change. The
-    // band's SVG is cached by what it shows, so a tick that changes nothing hands the app the same picture.
-    if (!skyTimer) {
-      skyTimer = $.clock.every(SKY_TICK_MS, () => {
-        $.ui.invalidate("ui.render");
-        void loadSettings($).then((s) => startUpdateCheck($, s));
-      });
-    }
-    const settings = await loadSettings($);
-    void dagrBegin($, e, settings);
-    startUpdateCheck($, settings);
-    if (allowed(settings, "status") === null) await registerTools($);
-    if (settings.pane.open_on_start) await $.ui.open({ id: PANE, title: "HaiKrew" });
-    return reply;
-  });
-
-  on("command.run", { command: PANE }, async ($: Api) => {
-    await $.ui.open({ id: PANE, title: "HaiKrew", focus: true, closeOnEscape: true });
-    return { text: "HaiKrew pane opened." };
-  });
-
-  on("ui.close", async ($: Api, e: Api, next: (e: Api) => unknown) => {
-    if (e.id === PANE) halt();
-    return next(e);
-  });
-
-  // The crew in the band above the prompt, on the desktop: always there unless the person turned it off, and
-  // stepping aside while a survey holds the band.
-  on("ui.render", { component: "AbovePrompt" }, async ($: Api, e: Api, next: (e: Api) => unknown) => {
-    if (e.surface === "terminal" || e.props?.hasSurvey) return next(e);
-    const settings = await loadSettings($);
-    if (!settings.band.show) return next(e);
-    const ui = $.ui.resolve(e) as Ui;
-    startUpdateCheck($, settings, true);
-    const latest = await updateOf($, settings, "desktop");
-    const crew = snapshot(await liveAgents($), Date.now());
-    crew.lead = { state: leadState(crew.working), model: String(await $.session.model().catch(() => "")), activity: leadActivity() };
-    // No timer here: the band's loops run inside its SVG, and it redraws only when what it shows changes.
-    return crewBand(ui, crew, Math.max(24, Number(e.props?.bodyColumns) || 80), await themeIsDark($), {
-      band: settings.band, messages: await latestMessages($, crew), now: Date.now(),
-      open: () => $.ui.open({ id: PANE, title: "HaiKrew", focus: true, closeOnEscape: true }),
-      update: latest ? { latest: latest.latest, manual: latest.manual, run: () => actions($).update() } : undefined,
-      openAgent: (row) => {
-        agentInView = row.id;
-        $.ui.invalidate("ui.render");
-        return $.ui.open({ id: `${PANE}-agent`, title: `HaiKrew · ${row.name}`, focus: true, closeOnEscape: true });
-      },
+/** Session start: adds the /haikrew command, starts the sky and update timers, and opens the pane when the settings say so. */
+export async function paneStart($: Api, e: Api, next: (e: Api) => unknown) {
+  try {
+    await $.command.register({ name: PANE, description: "Open the HaiKrew pane: crew, settings, ledger, token use" });
+  } catch {
+    // The pane still opens through the command.run hook when registration is refused.
+  }
+  const reply = await next(e);
+  void repairLedger($);
+  // The band has no redraw timer; this slow one lets an idle sky move on (dusk to night) and the moon change. The
+  // band's SVG is cached by what it shows, so a tick that changes nothing hands the app the same picture.
+  if (!skyTimer) {
+    skyTimer = $.clock.every(SKY_TICK_MS, () => {
+      $.ui.invalidate("ui.render");
+      void loadSettings($).then((s) => startUpdateCheck($, s));
     });
-  });
+  }
+  const settings = await loadSettings($);
+  void dagrBegin($, e, settings);
+  startUpdateCheck($, settings);
+  if (allowed(settings, "status") === null) await registerTools($);
+  if (settings.pane.open_on_start) await $.ui.open({ id: PANE, title: "HaiKrew" });
+  return reply;
+}
 
-  on("ui.render", { component: "Pane" }, async ($: Api, e: Api, next: (e: Api) => unknown) => {
-    if (e.requestId === `${PANE}-agent`) return agentPane($, e);
-    if (e.requestId !== PANE) return next(e);
-    const ui = $.ui.resolve(e) as Ui;
-    const cols = Math.max(24, Number(e.props?.bodyColumns) || 80);
-    const inner = cols - 2;
-    const surface = String(e.surface ?? "terminal");
-    const act = actions($);
-    const settings = await loadSettings($);
-    const ledger = readState(await $.store.get("ledger"));
-    startUpdateCheck($, settings, true);
-    const update = await updateOf($, settings, surface);
-    const crew = snapshot(await liveAgents($), Date.now());
-    if (crew.working > 0 && (surface !== "terminal" || view.tab === "home")) startTimer($, surface !== "terminal");
-    if (surface !== "terminal") {
-      const data = { crew, settings, ledger, usage: await sessionUsage($), messages: await latestMessages($, crew), dark: await themeIsDark($), update };
-      return desktopView(ui, act, data, gateLine(ui, act, Boolean(settings.gate.enabled), crew.working, ledger, true), cols);
-    }
-    const nav = vcol(ui, { rowGap: 1 }, [
-      update ? updateStrip(ui, act, update) : null,
-      gateLine(ui, act, Boolean(settings.gate.enabled), crew.working, ledger, false),
-      hrow(ui, { columnGap: 1, flexWrap: "wrap" }, TABS.map(([id, label], i) => ui.Button({
-        key: `tab-${id}`, label: `${i + 1} ${label}`, hotkey: String(i + 1),
-        variant: view.tab === id ? "primary" : "secondary",
-        onPress: () => {
-          view.tab = id;
-          act.redraw();
-        },
-      }))),
-    ]);
-    let body: unknown[];
-    if (view.tab === "home") {
-      view.cols = inner;
-      body = terminalHome(ui, { crew, settings, ledger, usage: await sessionUsage($), messages: {}, dark: true }, inner);
-    } else if (view.tab === "ledger") {
-      body = ledgerTab(ui, act, ledger, settings, inner);
-    } else {
-      body = settingsTab(ui, act, settings, inner);
-    }
-    return vcol(ui, { paddingX: 1, width: cols, rowGap: 1 }, [nav, ...body]);
+/** The /haikrew command: opens the pane. */
+export async function paneCommand($: Api) {
+  await $.ui.open({ id: PANE, title: "HaiKrew", focus: true, closeOnEscape: true });
+  return { text: "HaiKrew pane opened." };
+}
+
+/** Closing the pane stops its scene timer. */
+export async function paneClose($: Api, e: Api, next: (e: Api) => unknown) {
+  if (e.id === PANE) halt();
+  return next(e);
+}
+
+/** The crew in the band above the prompt, on the desktop: always there unless the person turned it off, and stepping aside while a survey holds the band. */
+export async function paneBand($: Api, e: Api, next: (e: Api) => unknown) {
+  if (e.surface === "terminal" || e.props?.hasSurvey) return next(e);
+  const settings = await loadSettings($);
+  if (!settings.band.show) return next(e);
+  const ui = $.ui.resolve(e) as Ui;
+  startUpdateCheck($, settings, true);
+  const latest = await updateOf($, settings);
+  const crew = snapshot(await liveAgents($), Date.now());
+  crew.lead = { state: leadState(crew.working), model: String(await $.session.model().catch(() => "")), activity: leadActivity() };
+  // No timer here: the band's loops run inside its SVG, and it redraws only when what it shows changes.
+  return crewBand(ui, crew, Math.max(24, Number(e.props?.bodyColumns) || 80), await themeIsDark($), {
+    band: settings.band, messages: await latestMessages($, crew), now: Date.now(),
+    open: () => $.ui.open({ id: PANE, title: "HaiKrew", focus: true, closeOnEscape: true }),
+    update: latest ? { latest: latest.latest } : undefined,
+    openAgent: (row) => {
+      agentInView = row.id;
+      $.ui.invalidate("ui.render");
+      return $.ui.open({ id: `${PANE}-agent`, title: `HaiKrew · ${row.name}`, focus: true, closeOnEscape: true });
+    },
   });
+}
+
+/** The /haikrew pane page: the desktop page, or the terminal's three tabs. */
+export async function panePage($: Api, e: Api, next: (e: Api) => unknown) {
+  if (e.requestId === `${PANE}-agent`) return agentPane($, e);
+  if (e.requestId !== PANE) return next(e);
+  const ui = $.ui.resolve(e) as Ui;
+  const cols = Math.max(24, Number(e.props?.bodyColumns) || 80);
+  const inner = cols - 2;
+  const surface = String(e.surface ?? "terminal");
+  const act = actions($);
+  const settings = await loadSettings($);
+  const ledger = readState(await $.store.get("ledger"));
+  startUpdateCheck($, settings, true);
+  const update = await updateOf($, settings);
+  const crew = snapshot(await liveAgents($), Date.now());
+  if (crew.working > 0 && (surface !== "terminal" || view.tab === "home")) startTimer($, surface !== "terminal");
+  if (surface !== "terminal") {
+    const data = { crew, settings, ledger, usage: await sessionUsage($), messages: await latestMessages($, crew), dark: await themeIsDark($), update };
+    return desktopView(ui, act, data, gateLine(ui, act, Boolean(settings.gate.enabled), crew.working, ledger, true), cols);
+  }
+  const nav = vcol(ui, { rowGap: 1 }, [
+    update ? updateStrip(ui, update) : null,
+    gateLine(ui, act, Boolean(settings.gate.enabled), crew.working, ledger, false),
+    hrow(ui, { columnGap: 1, flexWrap: "wrap" }, TABS.map(([id, label], i) => ui.Button({
+      key: `tab-${id}`, label: `${i + 1} ${label}`, hotkey: String(i + 1),
+      variant: view.tab === id ? "primary" : "secondary",
+      onPress: () => {
+        view.tab = id;
+        act.redraw();
+      },
+    }))),
+  ]);
+  let body: unknown[];
+  if (view.tab === "home") {
+    view.cols = inner;
+    body = terminalHome(ui, { crew, settings, ledger, usage: await sessionUsage($), messages: {}, dark: true }, inner);
+  } else if (view.tab === "ledger") {
+    body = ledgerTab(ui, act, ledger, settings, inner);
+  } else {
+    body = settingsTab(ui, act, settings, inner);
+  }
+  return vcol(ui, { paddingX: 1, width: cols, rowGap: 1 }, [nav, ...body]);
 }
 
 // The subagent whose transcript the agent pane shows, set from its card in the band.
@@ -180,17 +180,6 @@ function actions($: Api): Actions {
         `Run the same task again as a subagent with model ${model}, then check its result.` });
       $.ui.toast(`HaiKrew: asked Claude to retry on ${model}`);
     },
-    update: async () => {
-      if (view.updating) return;
-      const latest = recordOf(await $.store.get("update"))?.latest ?? "";
-      view.updating = true;
-      view.updateNote = "";
-      $.ui.invalidate("ui.render");
-      // Only on the press: the one place HaiKrew runs a command of its own.
-      view.updateNote = await runUpdate((argv) => $.process.run(argv, { timeoutMs: 120_000 }), latest);
-      view.updating = false;
-      $.ui.invalidate("ui.render");
-    },
   };
 }
 
@@ -202,13 +191,12 @@ async function installedOf($: Api): Promise<string> {
 }
 
 /** A newer release than the installed one, when the check is on and has found one. */
-// $.process is CLI only and the engine refuses it read as a value, so the surface stands in for it: the terminal runs the update, the desktop shows the steps.
-async function updateOf($: Api, settings: Settings, surface: string): Promise<{ latest: string; installed: string; manual: boolean } | undefined> {
+async function updateOf($: Api, settings: Settings): Promise<{ latest: string; installed: string } | undefined> {
   if (!settings.pane.update_check) return undefined;
   try {
     const installed = await installedOf($);
     const latest = availableUpdate(installed, recordOf(await $.store.get("update")));
-    return latest ? { latest, installed, manual: surface !== "terminal" } : undefined;
+    return latest ? { latest, installed } : undefined;
   } catch {
     return undefined;
   }
@@ -360,6 +348,15 @@ async function sessionUsage($: Api): Promise<Record<string, any>> {
   }
 }
 
+/** The host calls the dagr export needs, built here: `$` is never handed to another file. */
+function dagrHost($: Api): DagrIo {
+  return {
+    after: (ms, fn) => $.clock.after(ms, fn),
+    run: (argv, opts) => $.process.run(argv, opts),
+    root: String($.plugin.root),
+  };
+}
+
 /** Starts a dagr run for this session when the export is on. Never throws. */
 async function dagrBegin($: Api, e: Api, settings: Settings): Promise<void> {
   try {
@@ -367,7 +364,7 @@ async function dagrBegin($: Api, e: Api, settings: Settings): Promise<void> {
     if (!settings.dagr.enabled) return;
     let cwd = "";
     try { cwd = String(await $.session.cwd()); } catch { /* no folder: the run stays inactive */ }
-    dagrStart(true, Number(settings.dagr.debounce_ms), dagrIo($), { id: sessionIdOf(e), cwd });
+    dagrStart(true, Number(settings.dagr.debounce_ms), dagrHost($), { id: sessionIdOf(e), cwd });
   } catch {
     // The export never costs session start its reply.
   }
@@ -380,7 +377,7 @@ async function dagrLive($: Api, list: LiveAgent[]): Promise<void> {
     const bad = list.filter((a) => a.status === "failed" || a.status === "killed");
     if (bad.length === 0) return;
     const dagr = (await loadSettings($)).dagr;
-    dagrWire(Boolean(dagr.enabled), Number(dagr.debounce_ms), dagrIo($), (now) => {
+    dagrWire(Boolean(dagr.enabled), Number(dagr.debounce_ms), dagrHost($), (now) => {
       for (const a of bad) dagrLiveStatus(a.id, String(a.status), now);
     });
   } catch {
