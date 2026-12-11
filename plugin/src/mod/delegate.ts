@@ -45,7 +45,7 @@ export function delegationNote(g: DelegateSettings, toolsOn = true): string {
     `- When HaiKrew posts a review note after an agent finishes, follow it: ${review}. Only a note that says inline (when the ` +
       "settings let the main model review deep changes) means you review the risky hunks yourself. Fix or re-run failed work before building on it.",
     `- Gate settings now: agents launched without a model run on ${name(g.default_model)}; ` +
-      (g.allow_opus ? "Opus subagents are allowed; " : "Opus subagents are refused, so don't request them; ") +
+      (g.allow_opus ? "Opus and Fable subagents are allowed; " : "Opus and Fable subagents are refused, so don't request them; ") +
       `routing rules (first match wins): ${rules}; ` +
       (g.allow_nested ? `agents may start their own (on ${name(g.nested_model)}).` : "agents may not start their own."),
   ].join("\n");
@@ -59,7 +59,7 @@ export function leadNote(g: DelegateSettings): string {
   if (!g.enabled || !g.delegate || !g.allow_nested) return "";
   return [
     "# HaiKrew: you lead a Haiku crew",
-    "You are a Sonnet or Opus subagent. Hand the bulk work to Haiku agents and keep the judgment:",
+    "You are a Sonnet, Opus or Fable subagent. Hand the bulk work to Haiku agents and keep the judgment:",
     "- Implementation to a clear spec: launch `haikrew:haiku-coder`. Broad read-only search: `Explore` (model haiku). " +
       "Checking finished work: `haikrew:haiku-checker` with `HAIKREW job=check`.",
     "- Start each prompt with `HAIKREW job=... name=<punny name>`, write a tight spec, ask for a short report, and verify by reading the report.",
@@ -71,10 +71,10 @@ export function leadNote(g: DelegateSettings): string {
 
 /**
  * The note for one subagent, from its model family (sonnet, opus, haiku, unknown) and its job tag: the lead note only for
- * a Sonnet or Opus agent whose job is neither review nor check. "" for every other agent.
+ * a Sonnet, Opus or Fable agent whose job is neither review nor check. "" for every other agent.
  */
 export function subagentNote(g: DelegateSettings, family: string, job: string): string {
-  if (family !== "sonnet" && family !== "opus") return "";
+  if (family !== "sonnet" && family !== "opus" && family !== "fable") return "";
   if (job === "review" || job === "check") return "";
   return leadNote(g);
 }

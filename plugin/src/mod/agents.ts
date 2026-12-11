@@ -157,7 +157,7 @@ export function answer(tool: string, input: Record<string, unknown>, settings: S
     const key = String(input.key ?? "");
     if (section === "agents") return { ok: false, reason: "Agent control is the person's setting; agents cannot change it." };
     if (section === "gate" && key === "allow_opus" && input.value === true) {
-      return { ok: false, reason: "Only the person can allow Opus, in /haikrew: Settings › Routing." };
+      return { ok: false, reason: "Only the person can allow Opus and Fable, in /haikrew: Settings › Routing." };
     }
     if (section === "gate" && PERSON_GATE_KEYS.includes(key)) {
       return { ok: false, reason: `Only the person can change gate.${key}, in /haikrew: Settings › Routing.` };

@@ -454,13 +454,25 @@ export function noteStop(id: string, type: string, verdict: string | null, now: 
   stopped.set(id, { at: now, paths: [...m.paths] });
 }
 
-/** The colour family of a model name: haiku, sonnet or opus by its text, unknown otherwise. */
-export function modelFamily(model: string): "haiku" | "sonnet" | "opus" | "unknown" {
+/** A model's colour family. */
+export type ModelFamily = "haiku" | "sonnet" | "opus" | "fable" | "unknown";
+
+/** The colour family of a model name: haiku, sonnet, opus or fable by its text, unknown otherwise. */
+export function modelFamily(model: string): ModelFamily {
   const name = model.toLowerCase();
   if (name.includes("haiku")) return "haiku";
   if (name.includes("sonnet")) return "sonnet";
   if (name.includes("opus")) return "opus";
+  if (name.includes("fable")) return "fable";
   return "unknown";
+}
+
+/**
+ * The roster rows drawn as crew members: those with a known agent type. A row whose type is empty or "unknown" stays in
+ * the roster for claims and ledger work but gets no sprite or card.
+ */
+export function typedRows(rows: Row[]): Row[] {
+  return rows.filter((r) => r.type !== "" && r.type !== "unknown");
 }
 
 /** What a crew member is doing, as its drawing and the terminal's pose show it. */

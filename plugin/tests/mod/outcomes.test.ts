@@ -1,6 +1,6 @@
 /** Mod tests for routing outcomes: grouping, judged and checked rates, late failures, escalations and paid tokens. */
 import { expect, test } from "claude-code/testing";
-import { checkerBucket, checkerCatch, outcomeStats } from "../../src/mod/outcomes.ts";
+import { checkerBucket, checkerCatch, outcomeStats, rankOf } from "../../src/mod/outcomes.ts";
 import type { Run } from "../../src/mod/ledger.ts";
 
 const run = (over: Partial<Run>): Run => ({
@@ -149,4 +149,8 @@ test("paid tokens per accepted result count Sonnet and Opus only; Haiku tokens a
   expect(haiku?.paid_tokens).toBe(0);
   expect(haiku?.haiku_tokens).toBe(100);
   expect(haiku?.paid_tokens_per_accepted).toBeNull();
+});
+
+test("fable ranks above opus", () => {
+  expect(rankOf("fable")).toBeGreaterThan(rankOf("opus"));
 });

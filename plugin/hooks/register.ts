@@ -503,16 +503,43 @@ function transcriptIo($: Api): TranscriptIo {
   };
 }
 
+/** How many stops with no type and no transcript the unknown_agents list keeps, newest last. */
+const UNKNOWN_AGENT_KEEP = 50;
+
+/**
+ * Keep a stop that has no agent type and no readable transcript for diagnosis, with the event's raw fields and the live
+ * model the roster has for it. Nothing goes to the ledger for such a stop.
+ */
+async function logUnknownAgent($: Api, e: Record<string, unknown>): Promise<void> {
+  const id = String(e.agent_id ?? "");
+  const live = agentModel(id);
+  const prior = await $.store.get("unknown_agents");
+  const entry = {
+    ts: new Date().toISOString(), agent_id: id, session_id: String(e.session_id ?? ""), keys: Object.keys(e),
+    agent_type: String(e.agent_type ?? ""), model: String(e.model ?? ""), transcript_path: String(e.agent_transcript_path ?? ""), live_model: live,
+  };
+  const list = [...(Array.isArray(prior) ? prior : []), entry].slice(-UNKNOWN_AGENT_KEEP);
+  await $.store.set("unknown_agents", list);
+  $.ui.log(`HaiKrew: agent ${id.slice(0, 8)} stopped with no type and no transcript (model ${live || "none"}); logged under unknown_agents.`);
+}
+
 /**
  * Append the finished subagent's run to the ledger and return its verdict and model. Skips (returns null) when ledger.enabled
  * is off or the stop names no transcript. A transcript that cannot be read still gets a partial row, unless the agent has
- * a row already (addRun keeps that one), so the run stays counted and its changes still get a review plan.
+ * a row already (addRun keeps that one), so the run stays counted and its changes still get a review plan. A stop with no
+ * agent type and no readable transcript is logged under unknown_agents instead, and gets no run.
  */
 async function recordStop($: Api, e: Record<string, unknown>, unattributed: string[]): Promise<StopRun | null> {
   const cfg = await loadSettings($);
   const path = typeof e.agent_transcript_path === "string" ? e.agent_transcript_path : "";
+  const typed = String(e.agent_type ?? "") !== "";
+  // An untyped stop is read even with the ledger off, so it can be told apart from a typed one.
+  const read = path && (cfg.ledger.enabled || !typed) ? await readTranscript(transcriptIo($), path) : null;
+  if (!typed && !read) {
+    await logUnknownAgent($, e);
+    return null;
+  }
   if (!cfg.ledger.enabled || !path) return null;
-  const read = await readTranscript(transcriptIo($), path);
   // The transcript's usage lines hold stream-start counts, so the usage counted live from each step wins when seen,
   // unless the transcript saw more input than the live count did (combineUsage).
   const id = String(e.agent_id ?? "");

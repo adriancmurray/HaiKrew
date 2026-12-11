@@ -8,9 +8,9 @@ import { outcome } from "./ledger.ts";
 import type { Run } from "./ledger.ts";
 
 /** Models cheapest first: the order a routing rule should try them in. */
-export const MODEL_ORDER = ["haiku", "sonnet", "opus"];
+export const MODEL_ORDER = ["haiku", "sonnet", "opus", "fable"];
 
-/** A model's place in MODEL_ORDER, or -1 for a model that is not one of the three. */
+/** A model's place in MODEL_ORDER, or -1 for a model that is not one of the four. */
 export function rankOf(model: string): number {
   return MODEL_ORDER.indexOf(model);
 }
@@ -90,7 +90,7 @@ function addRun(t: Tally, run: Run, escalated: boolean): void {
   if (escalated) t.escalations += 1;
   const family = modelFamily(run.model);
   const tokens = run.tokens_in + run.tokens_out;
-  if (family === "sonnet" || family === "opus") t.paid += tokens;
+  if (family === "sonnet" || family === "opus" || family === "fable") t.paid += tokens;
   else if (family === "haiku") t.haiku += tokens;
 }
 
@@ -100,7 +100,7 @@ function ratio(n: number, d: number): number | null {
 
 function rowOf(key: string[], t: Tally): OutcomeRow {
   const [model, job, lang, size_level] = key;
-  const paid = model === "sonnet" || model === "opus";
+  const paid = model === "sonnet" || model === "opus" || model === "fable";
   return {
     model, job, lang, size_level, runs: t.runs, judged: t.judged, passed: t.passed, pass_rate: ratio(t.passed, t.judged),
     checked: t.checked, checked_pass_rate: ratio(t.checkedPassed, t.checkedJudged), late_fail: t.late, escalations: t.escalations,

@@ -83,9 +83,9 @@ function pathGlob(glob: string, path: string): boolean {
   return new RegExp(`^(?:.*/)?${re}$`, "i").test(path);
 }
 
-/** The family of a model id, lower case: "haiku", "sonnet" or "opus" in any case, else undefined. */
+/** The family of a model id, lower case: "haiku", "sonnet", "opus" or "fable" in any case, else undefined. */
 function family(model: string): string | undefined {
-  return /haiku|sonnet|opus/i.exec(model)?.[0]?.toLowerCase();
+  return /haiku|sonnet|opus|fable/i.exec(model)?.[0]?.toLowerCase();
 }
 
 /** The family name of a model id, capitalised: "claude-haiku-5-5" reads "Haiku". */
@@ -94,9 +94,9 @@ function modelName(model: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
 }
 
-const RANKS = ["haiku", "sonnet", "opus"];
+const RANKS = ["haiku", "sonnet", "opus", "fable"];
 
-/** How strong a model id is: haiku 0, sonnet 1, opus 2; -1 when the id names none of them. */
+/** How strong a model id is: haiku 0, sonnet 1, opus 2, fable 3; -1 when the id names none of them. */
 function rank(model: string | undefined): number {
   const f = family(model ?? "");
   return f === undefined ? -1 : RANKS.indexOf(f);
@@ -141,11 +141,11 @@ function deepReasons(input: ReviewInput, cfg: ReviewSettings, docs: boolean): st
   return reasons;
 }
 
-/** The reviewer for a "model@effort" setting. An Opus choice without the Opus allowance becomes Sonnet at high effort. */
+/** The reviewer for a "model@effort" setting. An Opus or Fable choice without the allowance becomes Sonnet at high effort. */
 function reviewerFor(spec: string, allowOpus: boolean, reasons: string[]): { model: string; effort: string } {
   const [model = "", effort = ""] = spec.split("@");
-  if (model !== "opus" || allowOpus) return { model, effort };
-  reasons.push("Opus not allowed");
+  if ((model !== "opus" && model !== "fable") || allowOpus) return { model, effort };
+  reasons.push(`${modelName(model)} not allowed`);
   return { model: "sonnet", effort: "high" };
 }
 

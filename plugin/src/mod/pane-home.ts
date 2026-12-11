@@ -5,7 +5,7 @@
  * Crew scene and roster with token lines under them, and the other pages stay behind tabs.
  */
 import type { Settings } from "../schema.ts";
-import { activityOf, fmtElapsed, modelFamily } from "./crew.ts";
+import { activityOf, fmtElapsed, modelFamily, typedRows } from "./crew.ts";
 import type { Activity, Crew, Lead, LeadState, Row } from "./crew.ts";
 import { H } from "./band/common.ts";
 import { bandLook, bandScene, leadAct, leadOf, rowAct } from "./band/scene.ts";
@@ -252,7 +252,7 @@ function rowCard(r: Row | undefined, message: string | undefined): [string, stri
 /** The controls people reach for most, as a two-column form. Everything else is under Settings. */
 function controls(ui: Ui, act: Actions, frame: CardFrame, s: Settings): unknown {
   const word = (v: unknown): string => (v ? "on" : "off");
-  const summary = `Agents start on ${title(String(s.gate.default_model))} · Opus ${s.gate.allow_opus ? "allowed" : "off"} · ` +
+  const summary = `Agents start on ${title(String(s.gate.default_model))} · Opus and Fable ${s.gate.allow_opus ? "allowed" : "off"} · ` +
     `agents starting agents ${word(s.gate.allow_nested)} · tools for Claude ${s.agents.control === "off" ? "off" : s.agents.control === "read" ? "look only" : "look and change"}`;
   return foldCard(ui, act, frame, "card-controls", "Controls", "", summary, true, [
     labelled(ui, "Agents start on", ["haiku", "sonnet", "opus"].map((m) => ui.Button({ key: `quick-model-${m}`, label: title(m),
@@ -260,7 +260,7 @@ function controls(ui: Ui, act: Actions, frame: CardFrame, s: Settings): unknown 
     labelled(ui, "Claude's HaiKrew tools", ([["off", "Off"], ["read", "Look"], ["change", "Look and change"]] as const).map(([c, label]) => ui.Button({
       key: `quick-agents-${c}`, label, variant: s.agents.control === c ? "primary" : "secondary",
       onPress: () => act.save("agents.control", "agents", "control", c) }))),
-    labelled(ui, "Allow Opus", [onOff(ui, "quick-gate.allow_opus", Boolean(s.gate.allow_opus), (v) => act.save("gate.allow_opus", "gate", "allow_opus", v))]),
+    labelled(ui, "Allow Opus and Fable", [onOff(ui, "quick-gate.allow_opus", Boolean(s.gate.allow_opus), (v) => act.save("gate.allow_opus", "gate", "allow_opus", v))]),
     labelled(ui, "Agents may start agents", [onOff(ui, "quick-gate.allow_nested", Boolean(s.gate.allow_nested), (v) => act.save("gate.allow_nested", "gate", "allow_nested", v))]),
     labelled(ui, "Open this pane on start", [onOff(ui, "quick-pane.open_on_start", Boolean(s.pane.open_on_start), (v) => act.save("pane.open_on_start", "pane", "open_on_start", v))]),
     txt(ui, { dimColor: true }, "Rules under Settings › Routing can send a job to another model."),
@@ -275,12 +275,12 @@ function crewCard(ui: Ui, act: Actions, frame: CardFrame, crew: Crew, messages: 
   const summary = crew.rows.length === 0 ? "Nobody is working right now." : latest ? `${latest.name}: “${messages[latest.id]}”` : note;
   return foldCard(ui, act, frame, "card-crew", "Your crew", note, summary, true, crew.rows.length === 0
     ? [txt(ui, { dimColor: true }, "Nobody is working right now. When Claude starts a subagent it shows up here and joins the crew above the prompt.")]
-    : crew.rows.map((r) => member(ui, act, r, messages[r.id] ?? "", allowOpus, colours)));
+    : typedRows(crew.rows).map((r) => member(ui, act, r, messages[r.id] ?? "", allowOpus, colours)));
 }
 
 /** The band's colour settings by model family, so the pane's model dots and bars match the bots in the band. */
 function familyColours(band: Settings["band"]): ModelColours {
-  return { haiku: String(band.haiku_color), sonnet: String(band.sonnet_color), opus: String(band.opus_color) };
+  return { haiku: String(band.haiku_color), sonnet: String(band.sonnet_color), opus: String(band.opus_color), fable: String(band.fable_color) };
 }
 
 /** The model one step up from `model` (Haiku to Sonnet, Sonnet to Opus when Opus is allowed), or "" when none. */

@@ -76,7 +76,7 @@ test("agents cannot change gate.enabled, gate.pinned_types or gate.rules_overrid
 test("agents still cannot turn Opus on or change agents, and can change other gate settings", () => {
   const settings = defaults();
   expect(answer("set_setting", { section: "gate", key: "allow_opus", value: true }, settings)).toEqual({
-    ok: false, reason: "Only the person can allow Opus, in /haikrew: Settings › Routing.",
+    ok: false, reason: "Only the person can allow Opus and Fable, in /haikrew: Settings › Routing.",
   });
   expect(answer("set_setting", { section: "agents", key: "control", value: "change" }, settings)).toEqual({
     ok: false, reason: "Agent control is the person's setting; agents cannot change it.",

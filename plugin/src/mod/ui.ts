@@ -50,10 +50,10 @@ export const C = {
   track: "subtle",
 } as const;
 
-const MODEL_HEX: Record<string, string> = { haiku: "#9b7fc7", sonnet: "#4f9c98", opus: "#d97757", unknown: "#8a8f9c" };
+const MODEL_HEX: Record<string, string> = { haiku: "#9b7fc7", sonnet: "#4f9c98", opus: "#d97757", fable: "#e0a526", unknown: "#8a8f9c" };
 
 /** The colour the band's settings give each model family, as #rrggbb; a family left out keeps its default. */
-export type ModelColours = { haiku?: string; sonnet?: string; opus?: string };
+export type ModelColours = { haiku?: string; sonnet?: string; opus?: string; fable?: string };
 
 /**
  * The colour of a model's dot, bar or name: the crew sprite colour of its family, or the band's colour for that

@@ -19,9 +19,9 @@ test("the note reflects the gate settings", () => {
   expect(note).toContain("`HAIKREW job=implement lang=ts name=Katherine_JSON`");
   expect(note).toContain("Vincent van Go, Marie Curl, Ludwig van Buildhoven");
   expect(note).toContain("run on Haiku");
-  expect(note).toContain("Opus subagents are refused");
+  expect(note).toContain("Opus and Fable subagents are refused");
   expect(note).toContain("`job:review=sonnet`");
-  expect(delegationNote({ ...GATE, allow_opus: true, allow_nested: false, rules: [] })).toContain("Opus subagents are allowed; routing rules (first match wins): none; agents may not start their own.");
+  expect(delegationNote({ ...GATE, allow_opus: true, allow_nested: false, rules: [] })).toContain("Opus and Fable subagents are allowed; routing rules (first match wins): none; agents may not start their own.");
 });
 
 test("the note tells the main model how to follow a review note, once", () => {

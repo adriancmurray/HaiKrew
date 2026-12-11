@@ -216,7 +216,8 @@ export function tokenLimit(checks: Pick<ChecksSettings, "token_limits" | "token_
     if (m) limits.set(m[1] ?? "", Number(m[2]));
   }
   const family = modelFamily(model);
-  let base = limits.get(family) ?? 0;
+  // Fable has no limit of its own; it takes the Opus one.
+  let base = limits.get(family) ?? (family === "fable" ? limits.get("opus") : undefined) ?? 0;
   if (family === "unknown") {
     const positive = [...limits.values()].filter((n) => n > 0);
     base = positive.length ? Math.min(...positive) : 0;

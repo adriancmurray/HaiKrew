@@ -3,7 +3,7 @@
  * a pixel grid of PIXEL_ROWS rows; the terminal packs each pair of pixel rows into one cell (the upper half-block
  * glyph, top pixel as foreground, bottom as background). The desktop banner's title is drawn here too. Pure.
  */
-import { modelFamily } from "./crew.ts";
+import { modelFamily, typedRows } from "./crew.ts";
 import type { Crew } from "./crew.ts";
 
 /** Pixel rows in the scene; the terminal shows half as many cell rows. */
@@ -31,9 +31,11 @@ const EYE = 0x1b1420;
 const CREAM = 0xffe9c7;
 /** The orange of the Opus family, also the banner's face. */
 const ORANGE = 0xd97757;
+/** The gold of the Fable family. */
+const GOLD = 0xe0a526;
 type Family = ReturnType<typeof modelFamily>;
 /** Each model family's body colour. */
-const MODEL_BODY: Record<Family, number> = { haiku: 0x9b7fc7, sonnet: 0x4f9c98, opus: ORANGE, unknown: 0x8a8f9c };
+const MODEL_BODY: Record<Family, number> = { haiku: 0x9b7fc7, sonnet: 0x4f9c98, opus: ORANGE, fable: GOLD, unknown: 0x8a8f9c };
 /** The banner's star colour, the only ink the pixel art needs. */
 export type SceneInk = { star: string };
 
@@ -100,7 +102,8 @@ export type Scene = { px: number[]; overflow: number };
 /** Where every critter stands for this frame: the lead at the left, agents after it, nested ones a pixel lower. */
 export function layout(crew: Crew, cols: number, frame: number): { critters: Critter[]; overflow: number } {
   const capacity = Math.max(1, Math.min(MAX_CRITTERS, Math.floor((cols - LEAD_X) / SPACING)));
-  const drawn = crew.rows.slice(0, capacity - 1);
+  const shown = typedRows(crew.rows);
+  const drawn = shown.slice(0, capacity - 1);
   const working = crew.working > 0;
   const critters: Critter[] = drawn.map((r, i) => {
     const slot = i + 1;
@@ -118,7 +121,7 @@ export function layout(crew: Crew, cols: number, frame: number): { critters: Cri
     x: LEAD_X, y: BASE_Y - (working && (frame >> 1) % 2 === 1 ? 1 : 0),
     body: MODEL_BODY[modelFamily(crew.lead?.model ?? "opus")], dim: false, asleep: crew.rows.length === 0,
   };
-  return { critters: [...critters.reverse(), lead], overflow: crew.rows.length - drawn.length };
+  return { critters: [...critters.reverse(), lead], overflow: shown.length - drawn.length };
 }
 
 /** The pixel grid for one frame: navy sky with twinkling stars, then the critters (lead last, so it stands in front). */

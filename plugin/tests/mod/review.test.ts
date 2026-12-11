@@ -310,3 +310,11 @@ test("every review schema default validates", () => {
   expect(validate("review", "deep_inline", "yes")).not.toBe(null);
   expect(d.standard_reviewer).toBe("sonnet@medium");
 });
+
+test("a Fable main model ranks above Opus, so it reviews a deep change inline; a Fable reviewer needs the Opus allowance", () => {
+  const inline = reviewPlan(input({ ...SENSITIVE, mainModel: "claude-fable-5-2" }), INLINE, true);
+  expect(inline.reviewer).toBe("inline");
+  expect(inline.reasons).toContain("reviewed inline: Fable is at least as strong as Opus");
+  expect(reviewPlan(input({ ...SENSITIVE, mainModel: "claude-opus-5" }), { ...CFG, deep_reviewer: "fable@high" }, false).reviewer)
+    .toEqual({ model: "sonnet", effort: "high" });
+});

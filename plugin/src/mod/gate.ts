@@ -1,6 +1,6 @@
 /**
  * Agent gate, run on `agent.spawn` before a subagent starts: gives an agent with no model a model (from the first
- * matching rule, else the default for its depth), refuses Opus unless allowed, and decides whether a subagent may
+ * matching rule, else the default for its depth), refuses Opus and Fable unless allowed, and decides whether a subagent may
  * start agents of its own (a nested spawn, which Claude Code marks with `parentAgentId`).
  */
 import type { Input, Next } from "./api.ts";
@@ -47,30 +47,31 @@ function lowerModel(model: unknown): string {
   return String(model ?? "").toLowerCase();
 }
 
-/** Whether a model name is an Opus model, whatever its case. */
-function isOpus(model: unknown): boolean {
-  return lowerModel(model).includes("opus");
+/** Whether a model name is a top-tier model (Opus or Fable), whatever its case. */
+function isTopTier(model: unknown): boolean {
+  const name = lowerModel(model);
+  return name.includes("opus") || name.includes("fable");
 }
 
-/** The deny reason for an Opus model, naming the rule when a rule chose it. */
-function opusDenial(rule: string | undefined): string {
-  const why = rule ? `Opus subagents are turned off (rule ${rule} chose it). ` : "Opus subagents are turned off. ";
+/** The deny reason for a top-tier model, naming the rule when a rule chose it. */
+function topTierDenial(rule: string | undefined): string {
+  const why = rule ? `Opus and Fable subagents are turned off (rule ${rule} chose it). ` : "Opus and Fable subagents are turned off. ";
   return why + "Use model haiku or sonnet, or set gate.allow_opus to true in haikrew settings.";
 }
 
-/** A refusal when the caller named an Opus model and Opus is off; otherwise no choice. For spawns that no rule routes. */
-function refuseNamedOpus(cfg: GateSettings, model: unknown): Choice {
-  return isOpus(model) && !cfg.allow_opus ? { deny: opusDenial(undefined) } : {};
+/** A refusal when the caller named a top-tier model and it is off; otherwise no choice. For spawns that no rule routes. */
+function refuseNamedTopTier(cfg: GateSettings, model: unknown): Choice {
+  return isTopTier(model) && !cfg.allow_opus ? { deny: topTierDenial(undefined) } : {};
 }
 
 /**
  * Which model a spawn gets, or why it is refused. A named model is kept unless rules_override is on; otherwise
- * the first matching rule decides, then nested_model (nested) or default_model. The Opus check runs on the result.
+ * the first matching rule decides, then nested_model (nested) or default_model. The top-tier check runs on the result.
  */
 export function resolveModel(cfg: GateSettings, e: Input, cwd = ""): Choice {
   if (!cfg.enabled) return {};
   // Forks inherit the parent's model on purpose, so a fork is only checked for a model it names itself.
-  if (e.fork) return refuseNamedOpus(cfg, e.model);
+  if (e.fork) return refuseNamedTopTier(cfg, e.model);
   const nested = Boolean(e.parentAgentId);
   if (nested && !cfg.allow_nested) {
     return { deny: "Subagents can't start agents of their own here. Do the work yourself, or set " +
@@ -80,14 +81,14 @@ export function resolveModel(cfg: GateSettings, e: Input, cwd = ""): Choice {
   const type = String(e.subagentType ?? "");
   // A pinned type keeps the model in its own definition, so only a model the caller names is checked.
   if (cfg.pinned_types.includes(type) || cfg.pinned_types.includes(type.slice(type.indexOf(":") + 1))) {
-    return refuseNamedOpus(cfg, e.model);
+    return refuseNamedTopTier(cfg, e.model);
   }
   const named = Boolean(e.model);
   const hit = named && !cfg.rules_override ? undefined : matchRule(cfg.rules, ctxFrom(e, cwd));
   // A caller-named model stands unless a rule matched and rules_override lets it replace the name.
-  if (named && !hit) return refuseNamedOpus(cfg, e.model);
+  if (named && !hit) return refuseNamedTopTier(cfg, e.model);
   const model = hit?.model ?? (nested ? cfg.nested_model : cfg.default_model);
-  if (isOpus(model) && !cfg.allow_opus) return { deny: opusDenial(hit?.rule) };
+  if (isTopTier(model) && !cfg.allow_opus) return { deny: topTierDenial(hit?.rule) };
   const choice: Choice = { model };
   if (hit) {
     choice.rule = hit.rule;

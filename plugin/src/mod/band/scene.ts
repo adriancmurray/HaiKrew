@@ -3,7 +3,7 @@
  * its work in turn, all standing on one ground line. Pure: equal inputs give an equal string.
  */
 import type { Settings } from "../../schema.ts";
-import { activityOf, modelFamily } from "../crew.ts";
+import { activityOf, modelFamily, typedRows } from "../crew.ts";
 import type { Activity, Crew, Lead, LeadActivity, Row } from "../crew.ts";
 import { H, moonPhase } from "./common.ts";
 import type { TimeOfDay } from "./common.ts";
@@ -48,7 +48,7 @@ const MAX_CHARS = 125_000;
 /** Characters anchorAnimations adds: 1,797 for 16 agents at 1500 px, plus 10% headroom. */
 const ANCHOR_ALLOWANCE = 2_000;
 /** A bot's height by model family; an unknown family is drawn at the smallest size. */
-const HEIGHT: Record<Family, number> = { haiku: 26, sonnet: 30, opus: 34, unknown: 26 };
+const HEIGHT: Record<Family, number> = { haiku: 26, sonnet: 30, opus: 34, fable: 34, unknown: 26 };
 const UNKNOWN_COLOUR = "#8a8f9c";
 const FIXED_TIMES: TimeOfDay[] = ["dawn", "day", "dusk", "night"];
 const SEASONS: BandSeason[] = ["winter", "spring", "summer", "autumn", "none"];
@@ -176,7 +176,8 @@ export function bandScene(crew: Crew, o: BandSceneOptions): BandScene {
   let right = first.right;
   let length = open.length + "</svg>".length + background.svg.length + first.svg.length + (bubble ? Math.max(BUBBLE_CHARS, bubble.length) : 0);
   let drawn = 0;
-  for (const row of crew.rows) {
+  const shown = typedRows(crew.rows);
+  for (const row of shown) {
     const family = modelFamily(row.model);
     const bot = act(rowAct(row), { x: 0, ground: FEET, h: HEIGHT[family], color: colourOf(band, family), idPrefix: `a${drawn + 1}` });
     const left = right + GAP;
@@ -190,7 +191,7 @@ export function bandScene(crew: Crew, o: BandSceneOptions): BandScene {
     drawn++;
   }
   const svg = `${open}${background.svg}${bubble}${parts.join("")}</svg>`;
-  const scene: BandScene = { svg, spots, orb: background.orb, overflow: crew.rows.length - drawn };
+  const scene: BandScene = { svg, spots, orb: background.orb, overflow: shown.length - drawn };
   if (bubble) scene.bubble = BUBBLE;
   return scene;
 }
