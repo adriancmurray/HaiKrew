@@ -208,7 +208,7 @@ class RouterJevTests(unittest.TestCase):
 
     def test_explicit_inherited_sensitive_and_invalid_launches_bypass_jev(self):
         for args, expected in [
-            ({"message": "hello", "model": "gpt-6.1-sol"}, "explicit"),
+            ({"message": "hello", "model": "gpt-6.2-sol"}, "explicit"),
             ({"message": "hello", "fork_turns": "all"}, "inherited"),
             ({"message": "Review authentication"}, "sensitive"),
             ({"message": 123}, "deny"),
@@ -229,7 +229,7 @@ class RouterJevTests(unittest.TestCase):
         (result, reason), _ = self.route({"message": "Implement a parser", "reasoning_effort": "ultra"})
         self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "allow")
         self.assertEqual(reason, "routine")
-        self.assertEqual(result["hookSpecificOutput"]["updatedInput"]["model"], "gpt-6.1-sol")
+        self.assertEqual(result["hookSpecificOutput"]["updatedInput"]["model"], "gpt-6.2-sol")
         self.assertEqual(result["hookSpecificOutput"]["updatedInput"]["reasoning_effort"], "ultra")
 
     def test_fallback_preserves_lexical_route_and_receipt_has_metadata_only(self):
@@ -237,7 +237,7 @@ class RouterJevTests(unittest.TestCase):
         info = {"status": "low_confidence", "model": "jev-1.14.0", "input_tokens": 240, "output_tokens": 20}
         (result, reason), _ = self.route(args, (None, info))
         self.assertEqual(reason, "routine")
-        self.assertEqual(result["hookSpecificOutput"]["updatedInput"]["model"], "gpt-6.1-sol")
+        self.assertEqual(result["hookSpecificOutput"]["updatedInput"]["model"], "gpt-6.2-sol")
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "receipt.jsonl"
             router.receipt(path, {"tool_input": args}, result, reason)

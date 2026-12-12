@@ -9,11 +9,19 @@ import re
 import sys
 from jev_decider import decide
 
-MODELS = {"gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol"}
-EFFORTS = {"low", "medium", "high", "xhigh", "max", "ultra"}
+COMMON_EFFORTS = {"low", "medium", "high", "xhigh", "max", "ultra"}
+MODEL_EFFORTS = {
+    "gpt-6.3-astra": COMMON_EFFORTS | {"persistent"},
+    **dict.fromkeys(("gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra",
+                     "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol"), COMMON_EFFORTS),
+    **dict.fromkeys(("gpt-6-luna", "gpt-5.6-luna"), COMMON_EFFORTS - {"ultra"}),
+}
+MODELS = set(MODEL_EFFORTS)
+EFFORTS = set().union(*MODEL_EFFORTS.values())
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config" / "routing.json"
 SENSITIVE = re.compile(r"\b(security|auth(?:entication|orization)?|oauth2?|oidc|pkce|jwt|tls|iam|migrat(?:ion|ions|e|ing)|concurren\w*|deploy(?:ment|ments|ing|ed)?|production|credentials?|permissions?|data loss|race condition|cryptograph\w*)\b", re.I)
 BOUNDED = re.compile(r"^\s*(research|scout|docs|documentation|read.only|lookup|look up|read (?:the )?docs)\b", re.I)
+MODE = re.compile(r"(?:^|\s)mode=(thrifty|thrify|standard)(?=\s|$)", re.I)
 JOB = re.compile(r"(?:^|\s)job=([a-z-]+)(?:\s|$)", re.I)
 
 
@@ -22,6 +30,8 @@ def task_route(text):
         return "sensitive"
     first_line = text.splitlines()[0] if text.splitlines() else ""
     tag = JOB.search(first_line)
+    if tag and tag.group(1).lower() in {"visual", "screenshot", "computer-use"}:
+        return "visual"
     if tag:
         return "bounded" if tag.group(1).lower() in {"research", "scout", "docs", "documentation", "lookup"} else "routine"
     return "bounded" if BOUNDED.search(text) else "routine"
@@ -37,17 +47,19 @@ def validate_choice(choice):
     model, effort = choice["model"], choice["reasoning_effort"]
     if not isinstance(model, str) or model not in MODELS:
         raise ValueError("unsupported model")
-    if not isinstance(effort, str) or effort not in EFFORTS or (model == "gpt-6-luna" and effort == "ultra"):
+    if not isinstance(effort, str) or effort not in MODEL_EFFORTS[model]:
         raise ValueError("unsupported model effort")
 
 
 def load_settings(path):
     with open(path, encoding="utf-8") as stream:
         policy = json.load(stream)
-    if not isinstance(policy, dict) or set(policy) - {"version", "routes", "decider"} or not {"version", "routes"} <= set(policy) or type(policy["version"]) is not int or policy["version"] != 1:
+    if not isinstance(policy, dict) or set(policy) - {"version", "routes", "decider", "mode"} or not {"version", "routes"} <= set(policy) or type(policy["version"]) is not int or policy["version"] != 1:
         raise ValueError("unsupported routing policy")
+    if policy.get("mode", "standard") not in ("standard", "thrifty"):
+        raise ValueError("unsupported routing mode")
     routes = policy["routes"]
-    if not isinstance(routes, dict) or set(routes) != {"bounded", "routine", "sensitive"}:
+    if not isinstance(routes, dict) or set(routes) - {"visual"} != {"bounded", "routine", "sensitive"}:
         raise ValueError("routing policy requires bounded, routine and sensitive routes")
     for choice in routes.values():
         validate_choice(choice)
@@ -98,9 +110,14 @@ def route(event, config=DEFAULT_CONFIG):
             if any(not isinstance(text, str) for text in text_parts):
                 raise ValueError("task text must be a string")
             text = "\n".join(text_parts)
+            first_line = text.partition("\n")[0]
+            mode_tag = MODE.search(first_line) if first_line.startswith("HAIKREW ") else None
+            mode = mode_tag.group(1).lower() if mode_tag else policy.get("mode", "standard")
             reason = task_route(text)
+            if reason == "visual" and reason not in routes:
+                reason = "routine"
             validate_choice({**routes[reason], **({"reasoning_effort": effort} if effort is not None else {})})
-            if reason != "sensitive":
+            if reason not in {"sensitive", "visual"}:
                 tier, decider_info = decide(text, policy.get("decider", {}))
                 if tier is not None and effort is not None:
                     try:
@@ -114,7 +131,11 @@ def route(event, config=DEFAULT_CONFIG):
                     tier = reason
             else:
                 tier = reason
-            picked = dict(routes[tier])
+            if mode in ("thrifty", "thrify") and tier in ("bounded", "routine") and effort is None:
+                picked = {**routes["bounded"], "reasoning_effort": "low"}
+                reason = "thrifty_" + reason
+            else:
+                picked = dict(routes[tier])
             if effort is not None:
                 picked["reasoning_effort"] = effort
         validate_choice(picked)
