@@ -61,6 +61,49 @@ class RouterTests(unittest.TestCase):
                 })
                 self.assertNotIn("model", original["tool_input"])
 
+    def test_default_tiers_match_live_catalog(self):
+        self.assertEqual(router.load_policy(router.DEFAULT_CONFIG), {
+            "bounded": {"model": "gpt-6-luna", "reasoning_effort": "medium"},
+            "routine": {"model": "gpt-6.2-sol", "reasoning_effort": "medium"},
+            "sensitive": {"model": "gpt-6.3-astra", "reasoning_effort": "high"},
+        })
+
+    def test_every_catalog_model_effort_pair_and_override(self):
+        common = {"low", "medium", "high", "xhigh", "max", "ultra"}
+        catalog = {
+            "gpt-6.3-astra": common | {"persistent"},
+            **dict.fromkeys(("gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra",
+                             "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol"), common),
+            **dict.fromkeys(("gpt-6-luna", "gpt-5.6-luna"), common - {"ultra"}),
+        }
+        self.assertEqual(router.MODELS, set(catalog))
+        for model, efforts in catalog.items():
+            for effort in common | {"persistent"}:
+                with self.subTest(model=model, effort=effort):
+                    choice = {"model": model, "reasoning_effort": effort}
+                    value = event(**choice, fork_turns="none")
+                    result, reason = router.route(value)
+                    if effort in efforts:
+                        router.validate_choice(choice)
+                        self.assertEqual(reason, "explicit")
+                        self.assertEqual(result["hookSpecificOutput"]["updatedInput"], value["tool_input"])
+                    else:
+                        with self.assertRaises(ValueError):
+                            router.validate_choice(choice)
+                        self.assertEqual(reason, "deny")
+            result, reason = router.route(event(model=model))
+            self.assertEqual(reason, "explicit")
+            self.assertNotIn("reasoning_effort", result["hookSpecificOutput"]["updatedInput"])
+            self.assertEqual(router.route(event(model=model, fork_turns="all"))[1], "deny")
+        self.assertEqual(router.route(event(model="gpt-5.6-sol"))[1], "deny")
+
+    def test_persistent_effort_requires_astra_63_route(self):
+        result, reason = router.route(event("Review authentication", reasoning_effort="persistent"))
+        self.assertEqual(reason, "sensitive")
+        self.assertEqual(result["hookSpecificOutput"]["updatedInput"]["model"], "gpt-6.3-astra")
+        self.assertEqual(router.route(event(reasoning_effort="persistent"))[1], "deny")
+        self.assertEqual(router.route(event(fork_turns="all", reasoning_effort="persistent"))[1], "deny")
+
     def test_supported_tool_spellings(self):
         for name in ("spawn_agent", "Agent", "collaboration.spawn_agent", "collaboration::spawn_agent"):
             value = event()

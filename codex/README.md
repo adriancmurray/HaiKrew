@@ -17,10 +17,18 @@ Codex client supports, such as `~/.agents/skills/haikrew/`. Compare and preserve
 any existing installation rather than overwriting it blindly. Invoke `$haikrew`.
 
 Before use, check the live spawn tool's supported models, efforts, fork semantics
-and concurrency. Review `config/routing.json` and the `MODELS`/`EFFORTS` allowlists
+and concurrency. Review `config/routing.json` and the `MODEL_EFFORTS` catalog
 in `scripts/router.py` together if your runtime differs. Supplied originating
-defaults are Luna/medium for bounded tasks, Sol/medium for routine work and
-Astra/high for sensitive work. There is no dynamic model discovery in this draft.
+defaults are `gpt-6-luna`/medium for bounded tasks, `gpt-6.2-sol`/medium for
+routine work and `gpt-6.3-astra`/high for sensitive work. There is no dynamic model
+discovery in this draft.
+
+The supplied catalog permits `gpt-6.3-astra` at low, medium, high, xhigh, max,
+ultra, or persistent effort. `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`,
+`gpt-6.1-sol`, `gpt-6-astra`, and `gpt-6-sol` permit low through ultra;
+`gpt-6-luna` and `gpt-5.6-luna` permit low through max. Persistent effort is
+valid only for `gpt-6.3-astra`. Explicit choices still require the receiving
+runtime to advertise support.
 
 ## Portable routing
 
@@ -40,6 +48,20 @@ The optional `--config /path/to/routing.json` selects another validated policy.
 Sensitive lexical cues override cheap job tags. Explicit supported choices are
 kept. Full-history forks inherit and cannot include model or effort overrides
 under this adapter's contract. These contracts must match the receiving tool.
+For an explicit supported review override, the launch arguments can include:
+
+```json
+{
+  "task_name": "sensitive_review",
+  "fork_turns": "none",
+  "model": "gpt-6.3-astra",
+  "reasoning_effort": "persistent",
+  "message": "Review the scoped authentication diff and report findings."
+}
+```
+
+Omitting effort for an explicit model preserves the runtime's default effort.
+An effort-only override must be supported by the automatically chosen model.
 
 ## Automatic Jev decisions
 

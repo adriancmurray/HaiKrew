@@ -9,8 +9,15 @@ import re
 import sys
 from jev_decider import decide
 
-MODELS = {"gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol"}
-EFFORTS = {"low", "medium", "high", "xhigh", "max", "ultra"}
+COMMON_EFFORTS = {"low", "medium", "high", "xhigh", "max", "ultra"}
+MODEL_EFFORTS = {
+    "gpt-6.3-astra": COMMON_EFFORTS | {"persistent"},
+    **dict.fromkeys(("gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra",
+                     "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol"), COMMON_EFFORTS),
+    **dict.fromkeys(("gpt-6-luna", "gpt-5.6-luna"), COMMON_EFFORTS - {"ultra"}),
+}
+MODELS = set(MODEL_EFFORTS)
+EFFORTS = set().union(*MODEL_EFFORTS.values())
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config" / "routing.json"
 SENSITIVE = re.compile(r"\b(security|auth(?:entication|orization)?|oauth2?|oidc|pkce|jwt|tls|iam|migrat(?:ion|ions|e|ing)|concurren\w*|deploy(?:ment|ments|ing|ed)?|production|credentials?|permissions?|data loss|race condition|cryptograph\w*)\b", re.I)
 BOUNDED = re.compile(r"^\s*(research|scout|docs|documentation|read.only|lookup|look up|read (?:the )?docs)\b", re.I)
@@ -37,7 +44,7 @@ def validate_choice(choice):
     model, effort = choice["model"], choice["reasoning_effort"]
     if not isinstance(model, str) or model not in MODELS:
         raise ValueError("unsupported model")
-    if not isinstance(effort, str) or effort not in EFFORTS or (model == "gpt-6-luna" and effort == "ultra"):
+    if not isinstance(effort, str) or effort not in MODEL_EFFORTS[model]:
         raise ValueError("unsupported model effort")
 
 

@@ -22,8 +22,8 @@ The example [routing policy](config/routing.json) uses these originating aliases
 | Task | Model alias | Effort |
 | --- | --- | --- |
 | Bounded research, scouting, documentation | `gpt-6-luna` | `medium` |
-| Routine implementation, tests, standard review | `gpt-6.1-sol` | `medium` |
-| Security, authentication, migrations, concurrency, deployment | `gpt-6-astra` | `high` |
+| Routine implementation, tests, standard review | `gpt-6.2-sol` | `medium` |
+| Security, authentication, migrations, concurrency, deployment | `gpt-6.3-astra` | `high` |
 
 Sensitive words override cheaper job tags. The default router is a deterministic
 lexical heuristic; the optional Jev decider below adds semantic tier selection.
