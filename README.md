@@ -6,6 +6,17 @@ HaiKrew is a Claude Code mod (plugin) for token-efficient agent crews. A subagen
 
 Unofficial community plugin; not affiliated with Anthropic.
 
+## Ask about a screenshot
+
+In Claude Code with this plugin, try `/haikrew:look Why is Save disabled?`. In Codex, copy the self-contained skill once from the repository root, then start a new session and ask `$look Why is Save disabled?`.
+
+```sh
+mkdir -p ~/.codex/skills
+mkdir ~/.codex/skills/look && cp -R plugin/skills/look/. ~/.codex/skills/look/
+```
+
+Look needs Node 22.18+ and a host with visual subagents. It selects a recent saved image. Use `--file "/path/to/image.png" -- What failed?` to pick one explicitly. A single subagent handles follow-ups. On macOS it tries local Apple Vision first using Swift. Your model provider can receive recognized text or pixels. Check the screenshot for sensitive information first. [Selection and configuration](plugin/skills/look/references/usage.md)
+
 ## New to Claude Code?
 
 In the desktop app:
