@@ -65,6 +65,7 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(router.load_policy(router.DEFAULT_CONFIG), {
             "bounded": {"model": "gpt-6-luna", "reasoning_effort": "medium"},
             "routine": {"model": "gpt-6.2-sol", "reasoning_effort": "medium"},
+            "visual": {"model": "gpt-6.1-terra", "reasoning_effort": "medium"},
             "sensitive": {"model": "gpt-6.3-astra", "reasoning_effort": "high"},
         })
 
@@ -208,6 +209,25 @@ class RouterTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 router.receipt(link, event(), result, reason)
             self.assertEqual(target.read_text(), "preserve")
+
+
+class VisualTests(unittest.TestCase):
+    def test_visual_priority(self):
+        for tag in ("visual", "screenshot", "computer-use"):
+            with patch.object(router, "decide", side_effect=AssertionError):
+                prompt = f"HAIKREW job={tag}\nInspect layout"
+                result, reason = router.route(event(prompt))
+                self.assertEqual(reason, "visual")
+                self.assertEqual(result["hookSpecificOutput"]["updatedInput"]["model"], "gpt-6.1-terra")
+                self.assertEqual(router.route(event(prompt + " authentication"))[1], "sensitive")
+
+    def test_legacy_policy(self):
+        policy = json.loads(router.DEFAULT_CONFIG.read_text())
+        del policy["routes"]["visual"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "policy.json"
+            path.write_text(json.dumps(policy))
+            self.assertEqual(router.route(event("job=visual"), path)[1], "routine")
 
 
 if __name__ == "__main__":

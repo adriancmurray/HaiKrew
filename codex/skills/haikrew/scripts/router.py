@@ -29,6 +29,8 @@ def task_route(text):
         return "sensitive"
     first_line = text.splitlines()[0] if text.splitlines() else ""
     tag = JOB.search(first_line)
+    if tag and tag.group(1).lower() in {"visual", "screenshot", "computer-use"}:
+        return "visual"
     if tag:
         return "bounded" if tag.group(1).lower() in {"research", "scout", "docs", "documentation", "lookup"} else "routine"
     return "bounded" if BOUNDED.search(text) else "routine"
@@ -54,7 +56,7 @@ def load_settings(path):
     if not isinstance(policy, dict) or set(policy) - {"version", "routes", "decider"} or not {"version", "routes"} <= set(policy) or type(policy["version"]) is not int or policy["version"] != 1:
         raise ValueError("unsupported routing policy")
     routes = policy["routes"]
-    if not isinstance(routes, dict) or set(routes) != {"bounded", "routine", "sensitive"}:
+    if not isinstance(routes, dict) or set(routes) - {"visual"} != {"bounded", "routine", "sensitive"}:
         raise ValueError("routing policy requires bounded, routine and sensitive routes")
     for choice in routes.values():
         validate_choice(choice)
@@ -106,8 +108,10 @@ def route(event, config=DEFAULT_CONFIG):
                 raise ValueError("task text must be a string")
             text = "\n".join(text_parts)
             reason = task_route(text)
+            if reason == "visual" and reason not in routes:
+                reason = "routine"
             validate_choice({**routes[reason], **({"reasoning_effort": effort} if effort is not None else {})})
-            if reason != "sensitive":
+            if reason not in {"sensitive", "visual"}:
                 tier, decider_info = decide(text, policy.get("decider", {}))
                 if tier is not None and effort is not None:
                     try:

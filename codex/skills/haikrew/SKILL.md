@@ -22,6 +22,7 @@ The example [routing policy](config/routing.json) uses these originating aliases
 | Task | Model alias | Effort |
 | --- | --- | --- |
 | Bounded research, scouting, documentation | `gpt-6-luna` | `medium` |
+| Visual inspection (first-line job=visual, screenshot or computer-use) | `gpt-6.1-terra` | `medium` |
 | Routine implementation, tests, standard review | `gpt-6.2-sol` | `medium` |
 | Security, authentication, migrations, concurrency, deployment | `gpt-6.3-astra` | `high` |
 
