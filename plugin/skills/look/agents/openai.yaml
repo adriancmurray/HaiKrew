@@ -1,0 +1,4 @@
+interface:
+  display_name: "Look"
+  short_description: "Ask a visual agent about a saved screenshot"
+  default_prompt: "Use $look to inspect my latest screenshot and answer my question."
