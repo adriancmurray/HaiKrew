@@ -21,6 +21,7 @@ EFFORTS = set().union(*MODEL_EFFORTS.values())
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config" / "routing.json"
 SENSITIVE = re.compile(r"\b(security|auth(?:entication|orization)?|oauth2?|oidc|pkce|jwt|tls|iam|migrat(?:ion|ions|e|ing)|concurren\w*|deploy(?:ment|ments|ing|ed)?|production|credentials?|permissions?|data loss|race condition|cryptograph\w*)\b", re.I)
 BOUNDED = re.compile(r"^\s*(research|scout|docs|documentation|read.only|lookup|look up|read (?:the )?docs)\b", re.I)
+MODE = re.compile(r"(?:^|\s)mode=(thrifty|thrify|standard)(?=\s|$)", re.I)
 JOB = re.compile(r"(?:^|\s)job=([a-z-]+)(?:\s|$)", re.I)
 
 
@@ -53,8 +54,10 @@ def validate_choice(choice):
 def load_settings(path):
     with open(path, encoding="utf-8") as stream:
         policy = json.load(stream)
-    if not isinstance(policy, dict) or set(policy) - {"version", "routes", "decider"} or not {"version", "routes"} <= set(policy) or type(policy["version"]) is not int or policy["version"] != 1:
+    if not isinstance(policy, dict) or set(policy) - {"version", "routes", "decider", "mode"} or not {"version", "routes"} <= set(policy) or type(policy["version"]) is not int or policy["version"] != 1:
         raise ValueError("unsupported routing policy")
+    if policy.get("mode", "standard") not in ("standard", "thrifty"):
+        raise ValueError("unsupported routing mode")
     routes = policy["routes"]
     if not isinstance(routes, dict) or set(routes) - {"visual"} != {"bounded", "routine", "sensitive"}:
         raise ValueError("routing policy requires bounded, routine and sensitive routes")
@@ -107,6 +110,9 @@ def route(event, config=DEFAULT_CONFIG):
             if any(not isinstance(text, str) for text in text_parts):
                 raise ValueError("task text must be a string")
             text = "\n".join(text_parts)
+            first_line = text.partition("\n")[0]
+            mode_tag = MODE.search(first_line) if first_line.startswith("HAIKREW ") else None
+            mode = mode_tag.group(1).lower() if mode_tag else policy.get("mode", "standard")
             reason = task_route(text)
             if reason == "visual" and reason not in routes:
                 reason = "routine"
@@ -125,7 +131,11 @@ def route(event, config=DEFAULT_CONFIG):
                     tier = reason
             else:
                 tier = reason
-            picked = dict(routes[tier])
+            if mode in ("thrifty", "thrify") and tier in ("bounded", "routine") and effort is None:
+                picked = {**routes["bounded"], "reasoning_effort": "low"}
+                reason = "thrifty_" + reason
+            else:
+                picked = dict(routes[tier])
             if effort is not None:
                 picked["reasoning_effort"] = effort
         validate_choice(picked)

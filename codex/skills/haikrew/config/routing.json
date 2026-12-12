@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "mode": "standard",
   "routes": {
     "bounded": {
       "model": "gpt-6-luna",

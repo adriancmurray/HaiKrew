@@ -105,6 +105,44 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(router.route(event(reasoning_effort="persistent"))[1], "deny")
         self.assertEqual(router.route(event(fork_turns="all", reasoning_effort="persistent"))[1], "deny")
 
+    def test_thrifty_routing_and_precedence(self):
+        for job, model, effort in [
+            ("research", "gpt-6-luna", "low"),
+            ("implement", "gpt-6-luna", "low"),
+            ("visual", "gpt-6.1-terra", "medium"),
+            ("docs\nReview IAM", "gpt-6.3-astra", "high"),
+        ]:
+            message = f"HAIKREW mode=thrifty job={job}"
+            result, _ = router.route(event(message))
+            args = result["hookSpecificOutput"]["updatedInput"]
+            self.assertEqual((args["model"], args["reasoning_effort"]), (model, effort))
+            self.assertEqual(args["message"], message)
+
+    def test_thrifty_overrides_and_jev_escalation(self):
+        message = "HAIKREW job=implement mode=thrify"
+        self.assertEqual(router.route(event(message))[1], "thrifty_routine")
+        self.assertEqual(router.route(event(message, fork_turns="all"))[1], "inherited")
+        self.assertEqual(router.route(event(message, model="gpt-6.2-sol"))[1], "explicit")
+        result, _ = router.route(event(message, reasoning_effort="high"))
+        self.assertEqual(result["hookSpecificOutput"]["updatedInput"]["model"], "gpt-6.2-sol")
+        with patch.object(router, "decide", return_value=("sensitive", {})):
+            result, reason = router.route(event(message))
+            self.assertEqual(reason, "jev_sensitive")
+            self.assertEqual(result["hookSpecificOutput"]["updatedInput"]["model"], "gpt-6.3-astra")
+
+    def test_thrifty_policy_and_standard_override(self):
+        policy = router.load_settings(router.DEFAULT_CONFIG)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "routing.json"
+            policy["mode"] = "thrifty"
+            path.write_text(json.dumps(policy))
+            self.assertEqual(router.route(event(), path)[1], "thrifty_routine")
+            self.assertEqual(router.route(event("HAIKREW mode=standard"), path)[1], "routine")
+            policy["mode"] = "invalid"
+            path.write_text(json.dumps(policy))
+            self.assertEqual(router.route(event(), path)[1], "deny")
+        self.assertEqual(router.route(event("Implement\nHAIKREW mode=thrifty"))[1], "routine")
+
     def test_supported_tool_spellings(self):
         for name in ("spawn_agent", "Agent", "collaboration.spawn_agent", "collaboration::spawn_agent"):
             value = event()

@@ -30,6 +30,20 @@ ultra, or persistent effort. `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`,
 valid only for `gpt-6.3-astra`. Explicit choices still require the receiving
 runtime to advertise support.
 
+## Thrifty mode
+
+When the user says `$haikrew thrifty mode` or `thrify mode`, put
+`HAIKREW mode=thrifty job=implement` on the first line of each worker brief
+for that task, choosing the appropriate job tag. Use `mode=standard` to switch
+back. A first-line mode overrides the top-level `mode` in `config/routing.json`,
+which defaults to `standard`.
+
+Thrifty mode uses the configured bounded model (GPT-6 Luna by default) at low
+effort for automatic bounded and routine assignments. Prefer direct tools for
+deterministic work. Keep briefs short and escalate difficult work with an
+explicit model. Sensitive classifications, configured visual jobs, inherited
+forks and explicit model or effort choices retain their standard behavior.
+
 ## Portable routing
 
 Save the proposed launch envelope from the skill as `event.json`, then run:

@@ -29,6 +29,20 @@ The example [routing policy](config/routing.json) uses these originating aliases
 Sensitive words override cheaper job tags. The default router is a deterministic
 lexical heuristic; the optional Jev decider below adds semantic tier selection.
 
+## Thrifty mode
+
+When the user says `$haikrew thrifty mode` or `thrify mode`, put
+`HAIKREW mode=thrifty job=implement` on the first line of each worker brief
+for that task, choosing the appropriate job tag. Use `mode=standard` to switch
+back. A first-line mode overrides the top-level `mode` in `config/routing.json`,
+which defaults to `standard`.
+
+Thrifty mode uses the configured bounded model (GPT-6 Luna by default) at low
+effort for automatic bounded and routine assignments. Prefer direct tools for
+deterministic work. Keep briefs short and escalate difficult work with an
+explicit model. Sensitive classifications, configured visual jobs, inherited
+forks and explicit model or effort choices retain their standard behavior.
+
 ## Use Jev in automatic routing
 
 When `decider.mode` in [config/routing.json](config/routing.json) is `decide`, the
