@@ -1,0 +1,5 @@
+{
+  "name": "haikrew",
+  "version": "0.1.0",
+  "description": "Crew agents for Muse Code: smaller models write and check code, and the main model plans."
+}

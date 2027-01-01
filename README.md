@@ -48,6 +48,10 @@ To try a clone for one session:
 claude --plugin-dir /path/to/HaiKrew/plugin
 ```
 
+### Muse Code
+
+The crew agents and overseer skill also run in Muse Code. See [HaiKrew for Muse Code](muse/README.md).
+
 ### Update
 
 ```text
