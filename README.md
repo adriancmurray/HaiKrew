@@ -56,6 +56,10 @@ claude --plugin-dir /path/to/HaiKrew/plugin
 
 Then restart Claude Code. From a terminal, `claude plugin update haikrew@haikrew` does the same. The pane's Update button runs that command when you press it.
 
+### Antigravity
+
+The crew agents and overseer skill also run in Google Antigravity. See [HaiKrew for Antigravity](antigravity/README.md).
+
 ## Quick start
 
 1. Run `/haikrew`. The pane opens with the model gate switch in its header (hotkey `g`). The gate is off after install.
