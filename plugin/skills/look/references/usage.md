@@ -1,5 +1,9 @@
 # Configuration and extraction
 
+The skill tries Spotlight first and uses `extract` when Spotlight has no text for a
+screenshot. The bundled launcher can also select the newest image by itself, without
+Spotlight. This page describes that launcher.
+
 The configuration is a small JSON file at
 `$XDG_CONFIG_HOME/haikrew/look.json`, or `~/.config/haikrew/look.json` when XDG is
 unset. `--config PATH` selects a different file for one invocation. It is shared

@@ -15,7 +15,7 @@ mkdir -p ~/.codex/skills
 mkdir ~/.codex/skills/look && cp -R plugin/skills/look/. ~/.codex/skills/look/
 ```
 
-Look needs Node 22.18+ and a host with visual subagents. It selects a recent saved image. Use `--file "/path/to/image.png" -- What failed?` to pick one explicitly. A single subagent handles follow-ups. On macOS it tries local Apple Vision first using Swift. Your model provider can receive recognized text or pixels. Check the screenshot for sensitive information first. [Selection and configuration](plugin/skills/look/references/usage.md)
+Look needs Node 22.18+ and a host with visual subagents. It finds recent macOS screenshots, or you can name a file. A subagent reads Spotlight's text first. If Spotlight is off or has not parsed the image, it runs local Apple Vision OCR using Swift, and opens the image only when text is not enough. It renames generic screenshot files to a dated, descriptive name and changes nothing else. Ask for Apple Intelligence to get an on-device summary of the text. Your model provider can receive recognized text or pixels. Check the screenshot for sensitive information first. [Selection and configuration](plugin/skills/look/references/usage.md)
 
 ## New to Claude Code?
 
