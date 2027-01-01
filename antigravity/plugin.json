@@ -1,0 +1,16 @@
+{
+  "name": "haikrew",
+  "version": "0.1.0",
+  "description": "Crew agents for Antigravity: lighter Gemini models write and check code, and the main model plans.",
+  "author": {
+    "name": "Adrian Murray",
+    "url": "https://github.com/adriancmurray"
+  },
+  "repository": "https://github.com/adriancmurray/HaiKrew",
+  "logo": "assets/icon.png",
+  "suggestedPrompts": [
+    "Use the HaiKrew crew to implement this spec",
+    "Have the crew check my uncommitted changes",
+    "Send a crew scout to research this API"
+  ]
+}
